@@ -1,6 +1,7 @@
 {
   "name": "glowbeat",
   "private": true,
+  "license": "MIT",
   "description": "Loop-based dance music maker in the browser. Open index.html: no build needed.",
   "scripts": {
     "test": "node test.js",
