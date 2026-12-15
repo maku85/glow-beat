@@ -1,0 +1,11 @@
+{
+  // Type-checks the plain JS in VS Code (and with `npm run typecheck`), no build step.
+  "compilerOptions": {
+    "checkJs": true,
+    "noEmit": true,
+    "target": "es2024",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": []
+  },
+  "files": ["types/globals.d.ts", "core.js", "sounds.js", "vocals.js", "app.js", "roll.js", "lessons.js"]
+}

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Glowbeat</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="loading">
+  <header>
+    <div class="logo">
+      <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="mark-neon" gradientUnits="userSpaceOnUse" x1="8" y1="0" x2="56" y2="0">
+            <stop offset="0" stop-color="#00e5ff"/><stop offset=".5" stop-color="#8b5cf6"/><stop offset="1" stop-color="#ff2d95"/></linearGradient>
+          <filter id="mark-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
+        </defs>
+        <g fill="none" stroke="url(#mark-neon)" stroke-linecap="round" stroke-linejoin="round">
+          <g class="halo" filter="url(#mark-glow)">
+            <circle cx="32" cy="32" r="21" stroke-width="3.5"/><path d="M7 34h12l5-12 7 24 6-30 5 18h15" stroke-width="5"/>
+          </g>
+          <circle class="ring" cx="32" cy="32" r="21" stroke-width="3"/>
+          <path class="beat" d="M7 34h12l5-12 7 24 6-30 5 18h15" stroke-width="4.5" stroke="#fff" stroke-opacity=".92"/>
+        </g>
+      </svg>
+      <h1>Glow<span>beat</span></h1>
+    </div>
+    <span class="spacer"></span>
+    <div class="seg">
+      <button id="undo" title="Undo (⌘Z / Ctrl+Z)" disabled>↶</button>
+      <button id="redo" title="Redo (⇧⌘Z / Ctrl+Y)" disabled>↷</button>
+    </div>
+    <span class="sep"></span>
+    <button id="lessons-open" class="tool">🎓 Lessons</button>
+    <button id="roll-open" class="tool">🎹 Piano roll</button>
+    <span class="sep"></span>
+    <details class="menu" id="project-menu">
+      <summary>Project ▾</summary>
+      <div>
+        <button id="projects-open">Projects…</button>
+        <button id="export">Export WAV</button>
+      </div>
+    </details>
+    <button id="settings-open" title="Settings">⚙</button>
+  </header>
+  <section id="deck">
+    <div class="transport">
+      <button id="play">▶ Play</button>
+      <button id="stop">■ Stop</button>
+      <label title="Start again from the top at the end of the song"><input type="checkbox" id="loop" checked> Loop</label>
+    </div>
+    <div class="lcd">
+      <span id="pos" class="pos" title="Position">Bar 1</span>
+      <span class="beats" title="Beat"><i></i><i></i><i></i><i></i></span>
+      <label class="bpm" title="Project tempo">BPM <select id="bpm"></select></label>
+      <span class="key" title="Every sound is in A minor, so they always fit together">A minor</span>
+    </div>
+    <canvas id="spectrum" width="480" height="64" title="Spectrum"></canvas>
+    <div id="meter" title="Output level"><i></i></div>
+  </section>
+  <main>
+    <aside id="library"><p class="hint">Loading sounds…</p></aside>
+    <button id="lib-toggle"></button>
+    <input type="file" id="file" accept="audio/*" multiple hidden>
+    <section id="arranger">
+      <div id="grid"><div id="playhead"></div></div>
+    </section>
+  </main>
+  <script src="core.js"></script>
+  <script src="sounds.js"></script>
+  <script src="app.js"></script>
+  <script src="roll.js"></script>
+  <script src="lessons.js"></script>
+</body>
+</html>
