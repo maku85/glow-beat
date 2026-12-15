@@ -903,8 +903,8 @@ function readProject(d) {
     mute: Array.from({ length: n }, (_, i) => at(d.mute, i) === true),
     clips: d.clips.filter(c => typeof c?.sampleId === 'string' && c.sampleId.length < 300 && int(c.track, 0, n - 1) && int(c.bar, 0, BARS - 1))
       .map(c => ({ sampleId: c.sampleId, track: c.track, bar: c.bar, ...(int(c.pitch, -12, 12) && c.pitch ? { pitch: c.pitch } : {}) })),
-    melodies: (Array.isArray(d.melodies) ? d.melodies : []).filter(m => int(m?.id, 1, 1e9) && [1, 2, 4, 8].includes(m.bars) && Array.isArray(m.notes)).map(m => ({
-      id: m.id, name: text(m.name, 'Melody'), inst: text(m.inst, 'Supersaw'), bars: m.bars,
+    melodies: (Array.isArray(d.melodies) ? d.melodies : []).filter(m => int(m?.id, 1, Number.MAX_SAFE_INTEGER) && [1, 2, 4, 8].includes(m.bars) && Array.isArray(m.notes)).map(m => ({
+      id: m.id, name: text(m.name, 'Melody'), inst: text(m.inst, 'Supersaw'), bars: m.bars, ...(int(m.prog, 1, PROGRESSIONS.length - 1) ? { prog: m.prog } : {}),
       notes: m.notes.filter(x => int(x?.midi, 0, 127) && int(x.step, 0, m.bars * 16 - 1) && int(x.len, 1, m.bars * 16)).map(x => ({ midi: x.midi, step: x.step, len: x.len })),
     })),
   };

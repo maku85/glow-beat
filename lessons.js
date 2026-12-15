@@ -17,7 +17,7 @@ const has = (track, kinds, from, to) => {
 const some = (kinds, from, to, track) => state.clips.some(c => (track === undefined || c.track === track) && kinds.includes(kindAt(c)) && touches(c, from, to));
 const idsAt = (track, from, to) => new Set(state.clips.filter(c => c.track === track && touches(c, from, to)).map(c => c.sampleId));
 // effect steps: "Show me" sets the effect, there is no clip to place
-const setFx = (t, f) => { Object.assign(state.fx[t], f); applyGain(t); markFx(); save(); return []; };
+const setFx = (t, f) => { Object.assign(state.fx[t], f); applyGain(t); markFx(); renderCurves(); save(); return []; };
 const fill = (sampleId, track, from, to) => Array.from({ length: Math.ceil((to - from + 1) / byId[sampleId].bars) }, (_, i) => ({ sampleId, track, bar: from + i * byId[sampleId].bars }));
 
 /** @typedef {{ goal: string, why: string, kinds: string[], area: [number[], number, number], fx?: boolean, check: () => boolean, show: () => any }} Step */
@@ -127,7 +127,27 @@ const LESSONS = [{
     kinds: ['Synth'], area: [[8], 32, 39], check: () => state.names.length > 8 && some(['Synth', 'Lead'], 32, 39, 8),
     show: () => { if (state.names.length < 9) addTrack(); return fill('Synth:FM Bells', 8, 32, 39); },
   }],
-  done: 'Your song has structure, sound, tension and variation: the same ingredients as the demo song. From here on, experiment!', listen: [16, 40],
+  done: 'Your song has structure, sound, tension and variation: the same ingredients as the demo song.', listen: [16, 40],
+}, {
+  title: 'Filter and key',
+  intro: 'Two last tools: the filter, which makes a part muffled or bright over time, and the key, which changes the colour of the whole song.',
+  steps: [{
+    goal: 'Open FX on the "Bass" track and click "Draw filter curve". Draw it low at bar 9 and all the way up at bar 17: click to add a point, then "Done".',
+    why: 'The filter opening up is the sound of a trance build-up: the bass gets brighter bar after bar, and at the drop it is finally all there.',
+    kinds: [], fx: true, area: [[2], 8, 16], check: () => cutAt(state.fx[2].cut, 8) <= 0.4 && cutAt(state.fx[2].cut, 16) >= 0.9,
+    show: () => setFx(2, { cut: [[8, 0.25], [16, 1]] }),
+  }, {
+    goal: 'Now the "Chords" track: keep the filter open in the drop (bars 17–32) and low in the breakdown (bars 33–40).',
+    why: 'A muffled pad sounds far away and dreamy: the breakdown becomes a moment to breathe, and the drop sounds bigger by contrast.',
+    kinds: [], fx: true, area: [[3], 16, 39],
+    check: () => { const c = state.fx[3].cut; return cutAt(c, 24) >= 0.9 && cutAt(c, 33) <= 0.5 && cutAt(c, 39) <= 0.5; },
+    show: () => setFx(3, { cut: [[31, 1], [32, 0.35], [39, 0.35], [40, 1]] }),
+  }, {
+    goal: 'Change the key or the chords with "Key" and "Chords" at the top, and listen to the drop again.',
+    why: 'Every built-in sound follows the key and the chords, so they still fit together: the same song with another colour. Melodies written for other chords can follow too: "Fit to chords" in the piano roll.',
+    kinds: [], area: [[], 16, 31], check: () => state.key !== 0 || state.prog !== 0, show: () => (setKey(3, state.prog), []),
+  }],
+  done: 'Now you know the tools of the demo songs. From here on, experiment!', listen: [8, 40],
 }];
 
 // --- panel ---

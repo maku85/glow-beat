@@ -17,6 +17,7 @@ roll.innerHTML = `<div class="roll-box">
     <label><input type="checkbox" id="r-scale" checked> Scale notes only</label>
     <label><input type="checkbox" id="r-chords" checked> Chords</label>
     <span class="rzoom" title="Zoom"><button id="r-zoom-out">−</button><button id="r-zoom-in">+</button><button id="r-zoom-fit">Fit</button></span>
+    <button id="r-fit" hidden>Fit to chords</button>
     <button id="r-play">▶ Listen</button>
     <span class="spacer"></span>
     <button id="r-save">Save</button>
@@ -53,6 +54,18 @@ function draw() {
   if (rq('#r-chords').checked) for (let b = 0; b < mel.bars; b++)
     rs.forEach((m, r) => CHORDS[b % 4].some(c => c % 12 === m % 12) && rgrid.append(box('hl', b * 16, 16, r)));
   for (const n of mel.notes) rgrid.append(box('n' + (inScale(n.midi) ? '' : ' out'), n.step, n.len, rs.indexOf(n.midi)));
+  const from = mel.prog ?? 0, fit = rq('#r-fit'); // demo melodies and older ones: written over Am-F-C-G
+  fit.hidden = from === state.prog || !mel.notes.length;
+  fit.title = `Written over ${PROGRESSIONS[from].map(d => chordName(d, state.key)).join(' ')}: move the notes onto this project's chords. Chord tones stay chord tones.`;
+}
+// prog: the progression a melody's notes are written over. Set when it is created or fitted, not by hand edits.
+function fitChords() {
+  const notes = /** @type {{ step: number, len: number, midi: number }[]} */ (mel.notes);
+  const fitted = fitNotes(notes, mel.prog ?? 0, state.prog).map(n => ({ ...n, midi: n.midi > HIGH ? n.midi - 12 : n.midi < LOW ? n.midi + 12 : n.midi }))
+    .sort((a, b) => a.step - b.step);
+  mel.notes = fitted.filter((n, i) => !fitted.slice(0, i).some(o => o.midi === n.midi && o.step + o.len > n.step)); // same pitch can't overlap
+  mel.prog = state.prog;
+  edited();
 }
 
 function edited() { draw(); if (rollSrc) rollPlay(); }
@@ -122,7 +135,7 @@ function rollStop() {
 // --- open / save / close ---
 function openRoll(m) {
   stop(position());
-  mel = m ? structuredClone(m) : { id: null, name: `Melody ${state.melodies.length + 1}`, inst: 'Supersaw', bars: 4, notes: [] };
+  mel = m ? structuredClone(m) : { id: null, name: `Melody ${state.melodies.length + 1}`, inst: 'Supersaw', bars: 4, notes: [], prog: state.prog };
   saved = JSON.stringify(mel);
   const opt = i => Object.assign(el('option', '', i), { value: i });
   const surge = Object.assign(el('optgroup'), { label: 'Surge XT' });
@@ -170,6 +183,7 @@ rq('#r-zoom-fit').onclick = () => rollZoom(Math.floor((rq('.roll-scroll').client
 rq('#r-scale').onchange = draw;
 rq('#r-chords').onchange = edited;
 rq('#r-play').onclick = () => rollSrc ? rollStop() : rollPlay();
+rq('#r-fit').onclick = fitChords;
 rq('#r-save').onclick = saveRoll;
 rq('#r-close').onclick = () => closeRoll();
 $('#roll-open').onclick = () => openRoll();

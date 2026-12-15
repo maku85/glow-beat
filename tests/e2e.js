@@ -505,7 +505,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await page.evaluate(() => { addTrack(); state.names[8] = 'Extra'; save(); });
   await page.click('#lib-toggle'); // closed: the lesson must reopen it
   await page.click('#lessons-open');
-  assert.strictEqual(await page.locator('.lesson:not(.settings) button').count(), 7);
+  assert.strictEqual(await page.locator('.lesson:not(.settings) button').count(), 8); // 7 lessons + Close
   await page.click('.lesson >> text=1. The groove');
   await page.waitForFunction(() => state.clips.length === 0 && state.bpm === 140 && lanes.length === 8 && !document.body.classList.contains('loading'));
   assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('glowbeat-backup')).clips.length), song.n);
@@ -561,12 +561,24 @@ fs.mkdirSync(OUT, { recursive: true });
   await page.locator('#library details.cat[data-cat=Synth] > summary').scrollIntoViewIfNeeded();
   await drop(page.locator('[data-id="Synth:FM Bells"]'), 8, 32);
   assert.strictEqual(await stepDone(), 1);
-  assert(await page.locator('text=Next lesson →').count() === 0); step('track added by hand and FM Bells in the break: course completed');
+  step('track added by hand and FM Bells in the break: lesson 6 completed');
+  // lesson 7: filter and key
+  await page.click('text=Next lesson →');
+  assert(await page.locator('.fxbtn.glow').count() === 1); // the Bass track's FX button
+  await page.click('text=Show me');
+  assert(await stepDone() === 1 && await page.locator('.lane.track-row').nth(2).locator('.curve').count() === 1);
+  await page.click('text=Next →'); await page.click('text=Show me');
+  assert.strictEqual(await stepDone(), 1); step('lesson 7: filter curves on bass (build-up) and chords (breakdown) with Show me');
+  await page.click('text=Next →');
+  await page.selectOption('#prog', '2');
+  await page.waitForFunction(() => lesson.done && !document.body.classList.contains('loading'));
+  assert(await page.locator('text=Next lesson →').count() === 0); step('chords changed by hand: course completed');
   await page.evaluate(() => { window.confirm = () => true; }); // OK: back to the previous project
   await page.click('.lesson >> text=Exit');
   await page.waitForFunction(n => state.clips.length === n && !localStorage.getItem('glowbeat-backup'), song.n);
-  assert.deepStrictEqual(await page.evaluate(() => [lanes.length, state.names[8], state.names[0]]), [9, 'Extra', 'Kick']);
-  step('exit with OK: the previous project\'s ' + song.n + ' blocks are back, with the extra track');
+  await page.waitForFunction(() => !document.body.classList.contains('loading'));
+  assert.deepStrictEqual(await page.evaluate(() => [lanes.length, state.names[8], state.names[0], state.prog]), [9, 'Extra', 'Kick', 0]);
+  step('exit with OK: the previous project\'s ' + song.n + ' blocks are back, with the extra track and its chords');
   await page.click('#lessons-open'); await page.click('.lesson >> text=6. Variation');
   await page.waitForFunction(() => lesson?.n === 5 && !document.body.classList.contains('loading'));
   const pre = await page.evaluate(() => LESSONS.slice(0, 5).flatMap(l => l.steps).map(st => st.check()));
@@ -628,7 +640,14 @@ fs.mkdirSync(OUT, { recursive: true });
   assert.deepStrictEqual([await page.inputValue('#key'), await page.inputValue('#prog')], ['3', '3']);
   await page.click('#roll-open');
   assert.deepStrictEqual([await page.locator('.roll-keys .key').first().textContent(), await page.locator('.roll-head .chord').first().textContent()], ['C6', '1 · Ab']);
+  assert(await page.isHidden('#r-fit')); // a new melody is written over the project's chords
   await page.mouse.click(5, 400); step('kept after reload; the piano roll names notes and chords in C minor');
+  await page.evaluate(() => openRoll(state.melodies.find(m => m.id === 4))); // Demo · Theme, written over Am-F-C-G
+  assert(await page.isVisible('#r-fit'));
+  await page.click('#r-fit');
+  assert.deepStrictEqual(await page.evaluate(() => [mel.notes[0].midi, mel.prog, mel.notes.every(n => n.midi >= 45 && n.midi <= 81)]), [65, 3, true]);
+  assert(await page.isHidden('#r-fit'));
+  await page.click('#r-close'); step('Fit to chords: a melody written over Am-F-C-G moved onto Ab Bb Cm Cm (A becomes F over the F chord)');
 
   // --- project files ---
   const [pf] = await Promise.all([page.waitForEvent('download'), menu('#save-file')]);
@@ -637,7 +656,9 @@ fs.mkdirSync(OUT, { recursive: true });
   assert(pf.suggestedFilename().endsWith('.glowbeat.json') && saved.glowbeat === 1 && saved.key === 3 && saved.prog === 3 && saved.clips.length === nSaved
     && saved.melodies.map(m => m.id).join() === '7,8', JSON.stringify({ ...saved, clips: saved.clips.length }));
   step(`save to file: ${nSaved} blocks, key, chords and the 2 melodies used`);
-  saved.title = 'From a file'; saved.melodies[0].name = 'Shared riff'; // a melody this browser does not have
+  saved.title = 'From a file'; saved.melodies[0].name = 'Shared riff'; // a melody this browser does not have, with a user melody's id (Date.now())
+  for (const c of saved.clips) if (c.sampleId === 'Mel:' + saved.melodies[0].id) c.sampleId = 'Mel:1765432100000';
+  saved.melodies[0].id = 1765432100000;
   saved.clips.push({ sampleId: 'user:1:mine.wav', track: 0, bar: 0 }, { sampleId: 5, track: 0, bar: 1 }, { sampleId: 'Drum:Kick 4/4', track: 99, bar: 0 });
   const file = path.join(OUT, 'shared.glowbeat.json'); fs.writeFileSync(file, JSON.stringify(saved));
   const mels0 = await page.evaluate(() => state.melodies.length);

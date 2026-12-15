@@ -18,6 +18,7 @@ declare var SOUNDS: any[];
 declare var INSTRUMENTS: string[];
 declare function addSampled(name: string, notes: Record<string, AudioBuffer>): void;
 declare function setHarmony(key: number, prog: number): void;
+declare function fitNotes<T extends { step: number; midi: number }>(notes: T[], from: number, to: number): T[];
 declare var PROGRESSIONS: number[][];
 declare function chordName(degree: number, key: number): string;
 declare function spell(pitchClass: number, key: number): string;

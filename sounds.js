@@ -16,21 +16,21 @@
   window.spell = (p, key) => (FLAT_KEYS.includes(key) ? FLATS : SHARPS)[(p % 12 + 12) % 12];
   const QUALITY = ['m', 'dim', '', 'm', 'm', '', ''];
   const PROGRESSIONS = [[0, 5, 2, 6], [0, 6, 5, 6], [0, 3, 5, 6], [5, 6, 0, 0]];
-  let PROG = PROGRESSIONS[0];
+  let PROG = 0; // index in PROGRESSIONS
   const pc = d => (9 + OFFS[(d % 7 + 7) % 7]) % 12;
   const above = (p, lo) => lo + ((p - lo) % 12 + 12) % 12; // the note of pitch class p in [lo, lo + 12)
   window.PROGRESSIONS = PROGRESSIONS;
   window.chordName = (d, key) => spell(pc(d) + key, key) + QUALITY[d];
   window.setHarmony = (key, prog) => {
-    KEY = key; PROG = PROGRESSIONS[prog] ?? PROGRESSIONS[0];
-    PROG.forEach((d, b) => {
+    KEY = key; PROG = PROGRESSIONS[prog] ? prog : 0;
+    PROGRESSIONS[PROG].forEach((d, b) => {
       CHORDS[b] = [0, 2, 4].map(i => above(pc(d + i), 53)).sort((x, y) => x - y); // voiced in F3..E4, like the originals
       ROOTS[b] = above(pc(d), 41);
       CHORD_NAMES[b] = chordName(d, key);
     });
   };
-  // Move a note of A minor by d scale steps.
-  const degShift = (m, d) => { const o = Math.floor((m - 9) / 12), n = 7 * o + OFFS.indexOf(m - 9 - 12 * o) + d; return 9 + 12 * Math.floor(n / 7) + OFFS[(n % 7 + 7) % 7]; };
+  // Move a note of A minor by d scale steps; a note out of the scale moves with the scale note below it.
+  const degShift = (m, d) => { if (!OFFS.includes(((m - 9) % 12 + 12) % 12)) return degShift(m - 1, d) + 1; const o = Math.floor((m - 9) / 12), n = 7 * o + OFFS.indexOf(m - 9 - 12 * o) + d; return 9 + 12 * Math.floor(n / 7) + OFFS[(n % 7 + 7) % 7]; };
 
   const noiseCache = new WeakMap();
   function noiseBuf(ctx) {
@@ -179,8 +179,13 @@
   const lead1 = [[0, 76, 4], [4, 74, 2], [6, 72, 2], [8, 69, 8], [16, 72, 4], [20, 69, 2], [22, 72, 2], [24, 77, 8],
     [32, 76, 4], [36, 72, 4], [40, 79, 8], [48, 74, 4], [52, 71, 4], [56, 74, 6], [62, 71, 2]];
 
-  // lead1 is written over Am-F-C-G: each bar moves by the scale steps (at most 3) between its chord and the progression's
-  const lead = () => lead1.map(([i, n, l]) => { const d = PROG[i >> 4] - PROGRESSIONS[0][i >> 4]; return [i, degShift(n, (d % 7 + 10) % 7 - 3), l]; });
+  // Notes ({ step, midi }, 16 steps a bar) written over progression `from`, moved onto `to` bar by bar: each by the
+  // scale steps (at most 3, up or down) between the two chords, so chord tones stay chord tones.
+  window.fitNotes = (notes, from, to) => notes.map(n => {
+    const b = (n.step >> 4) % 4, d = PROGRESSIONS[to][b] - PROGRESSIONS[from][b];
+    return { ...n, midi: degShift(n.midi, (d % 7 + 10) % 7 - 3) };
+  });
+  const lead = () => lead1.map(([i, n, l]) => [i, fitNotes([{ step: i, midi: n }], 0, PROG)[0].midi, l]); // written over Am-F-C-G
 
   const S = (cat, name, bars, play) => ({ id: `${cat}:${name}`, cat, name, bars, play });
   window.SOUNDS = [
