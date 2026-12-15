@@ -35,11 +35,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      # Only what the page loads: no tests, tools or dev config on the site.
-      # shortcut: file list kept by hand, add any new file index.html or app.js loads
+      # Only what the page loads, listed once in sw.js (FILES): no tests, tools or dev config on the site.
       - run: |
-          mkdir _site
-          cp -r index.html style.css icon.svg core.js sounds.js app.js roll.js lessons.js vocals.js sounds _site/
+          node -e "
+            const fs = require('fs'), path = require('path');
+            const files = JSON.parse(fs.readFileSync('sw.js', 'utf8').match(/FILES = (\[[^\]]*\])/)[1]);
+            for (const f of [...files, 'sw.js']) { fs.mkdirSync(path.dirname('_site/' + f), { recursive: true }); fs.copyFileSync(f, '_site/' + f); }"
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

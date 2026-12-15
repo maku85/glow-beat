@@ -2,24 +2,34 @@ const pw = require('playwright-core');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-// The published version: a copy of the app without the development files (node_modules, tests). npm run e2e:base
+const http = require('http');
+// The published version: only the files listed in sw.js (what the Pages workflow publishes), served over http
+// as on GitHub Pages, where the app is installable and works offline. npm run e2e:base
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(__dirname, 'out', 'base');
-const LOCAL_ONLY = new Set(['node_modules', 'tests', '.git']);
+const FILES = JSON.parse(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/FILES = (\[[^\]]*\])/)[1]);
 fs.rmSync(OUT, { recursive: true, force: true });
-fs.mkdirSync(OUT, { recursive: true });
-for (const f of fs.readdirSync(ROOT)) if (!LOCAL_ONLY.has(f)) fs.cpSync(path.join(ROOT, f), path.join(OUT, f), { recursive: true });
+for (const f of [...FILES, 'sw.js']) { fs.mkdirSync(path.dirname(path.join(OUT, f)), { recursive: true }); fs.copyFileSync(path.join(ROOT, f), path.join(OUT, f)); }
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const server = http.createServer((req, res) => {
+  const file = path.join(OUT, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
+  if (!file.startsWith(OUT) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream' }).end(fs.readFileSync(file));
+}).listen(0);
+const SITE = `http://localhost:${/** @type {import('net').AddressInfo} */ (server.address()).port}/`;
 
 (async () => {
   const browser = process.env.B === 'webkit' ? await pw.webkit.launch() : await pw.chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
-  const page = await (await browser.newContext({ viewport: { width: 1400, height: 700 } })).newPage();
+  const context = await browser.newContext({ viewport: { width: 1400, height: 700 } });
+  const page = await context.newPage();
   const errors = [];
+  page.on('response', r => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`)); // a file missing from sw.js FILES
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => m.type() === 'error' && !/Failed to load resource|ERR_FILE_NOT_FOUND|not allowed to load local resource/i.test(m.text()) && errors.push(m.text()));
   page.on('dialog', d => d.accept());
   const step = n => console.log('✓', n);
 
-  await page.goto('file://' + path.join(OUT, 'index.html'));
+  await page.goto(SITE);
   await page.waitForSelector('body:not(.loading)', { timeout: 10000 });
   assert.strictEqual(await page.locator('.sample').count(), 107);
   assert.strictEqual(await page.evaluate(() => INSTRUMENTS.filter(i => SAMPLED[i]).length), 13);
@@ -53,6 +63,21 @@ for (const f of fs.readdirSync(ROOT)) if (!LOCAL_ONLY.has(f)) fs.cpSync(path.joi
   await page.click('text=Show me');
   assert.strictEqual(await page.locator('.lesson .why').count(), 1); step('lessons work with the built-in sounds');
 
+  // installable and offline
+  const manifest = await page.evaluate(async () => (await fetch(/** @type {HTMLLinkElement} */ (document.querySelector('link[rel=manifest]')).href)).json());
+  assert.strictEqual(manifest.icons.length, 3);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); await page.waitForSelector('body:not(.loading)');
+  assert(await page.evaluate(() => !!navigator.serviceWorker.controller)); step('manifest and service worker active');
+  const library = () => page.evaluate(() => [...document.querySelectorAll('.sample')].map(n => n.dataset.id).join());
+  const online = await library();
+  await context.setOffline(true);
+  await page.reload(); await page.waitForSelector('body:not(.loading)', { timeout: 15000 });
+  assert(await library() === online && await page.evaluate(() => INSTRUMENTS.filter(i => SAMPLED[i]).length) === 13);
+  await context.setOffline(false);
+  errors.splice(0, Infinity, ...errors.filter(e => !/ERR_INTERNET_DISCONNECTED|offline|network/i.test(e)));
+  step('offline: the app loads from the cache, same library and instruments as online');
+
   assert.deepStrictEqual(errors, []); step('no JS errors in the console');
-  await browser.close();
+  await browser.close(); server.close();
 })().catch(e => { console.error('✗', e.message, e.stack.split('\n').find(l => l.includes('base.js'))); process.exit(1); });

@@ -250,11 +250,12 @@ async function removeImported(s) {
 
 // Melodies are rendered from their notes at the project tempo: they fit every BPM.
 async function renderMelodies(list = state.melodies) {
-  await Promise.all(list.map(async m => {
+  const rendered = await Promise.all(list.map(m => renderMelody(m, ctx.sampleRate, state.bpm)));
+  list.forEach((m, i) => { // in list order, not render order: the library keeps the melodies in a stable order
     const id = 'Mel:' + m.id;
-    buffers[id] = await renderMelody(m, ctx.sampleRate, state.bpm);
+    buffers[id] = rendered[i];
     byId[id] = { id, name: m.name, cat: 'Melodies', bars: m.bars, bpm: null, melody: m };
-  }));
+  });
 }
 
 function deleteMelody(m) {
@@ -1090,3 +1091,10 @@ Promise.all([
   document.body.classList.remove('loading');
   showErrors();
 }).then(openFromHash); // a share link
+
+// Installable and offline on the published site (manifest + sw.js). Neither works from file://: the manifest
+// would only log a CORS error there, so it is added here instead of in index.html.
+if (location.protocol !== 'file:') {
+  document.head.append(Object.assign(el('link'), { rel: 'manifest', href: 'manifest.webmanifest' }));
+  navigator.serviceWorker?.register('sw.js').catch(e => console.warn('offline mode unavailable:', e));
+}
