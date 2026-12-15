@@ -402,7 +402,9 @@
   ];
 
   // Effects for the demo song's (and lessons') tracks: kick, hats, bass, chords, lead, riff, FX, vocals.
-  window.DEMO_FX = [{ rev: 0, del: 0, sc: false }, { rev: 0.1, del: 0, sc: false }, { rev: 0, del: 0, sc: true }, { rev: 0.35, del: 0, sc: true },
+  // cut: filter curves, [bar, 0 = muffled .. 1 = open]: bass and chords open up in the build-ups
+  window.DEMO_FX = [{ rev: 0, del: 0, sc: false }, { rev: 0.1, del: 0, sc: false }, { rev: 0, del: 0, sc: true, cut: [[8, 0.25], [16, 1]] },
+    { rev: 0.35, del: 0, sc: true, cut: [[0, 0.35], [8, 0.35], [16, 1], [32, 0.45], [40, 0.45], [48, 1]] },
     { rev: 0.3, del: 0.35, sc: false }, { rev: 0.2, del: 0.25, sc: true }, { rev: 0.35, del: 0, sc: false }, { rev: 0.3, del: 0.2, sc: false }];
   window.DEMO_TRACKS = { fx: DEMO_FX, names: ['Kick', 'Hats', 'Bass', 'Chords', 'Lead', 'Riff', 'FX', 'Vocals'] };
 
@@ -421,7 +423,7 @@
     { title: 'Demo · Uplift (trance)', bpm: 140, song: DEMO_SONG, tracks: DEMO_TRACKS },
     { title: 'Demo · Acid Night (acid house)', bpm: 128, song: ACID_NIGHT, tracks: {
       names: ['Kick', 'Hats', 'Bass', 'Acid', 'Chords', 'Lead', 'FX', 'Vocals'], vol: [0.8, 0.8, 0.8, 0.6, 0.8, 0.8, 0.8, 0.8],
-      fx: [{ rev: 0, del: 0, sc: false }, { rev: 0.1, del: 0, sc: false }, { rev: 0, del: 0, sc: true }, { rev: 0.1, del: 0.3, sc: true },
+      fx: [{ rev: 0, del: 0, sc: false }, { rev: 0.1, del: 0, sc: false }, { rev: 0, del: 0, sc: true }, { rev: 0.1, del: 0.3, sc: true, cut: [[8, 0.3], [16, 0.8], [30, 1], [48, 0.55], [60, 1]] },
         { rev: 0.35, del: 0, sc: true }, { rev: 0.3, del: 0.3, sc: false }, { rev: 0.35, del: 0, sc: false }, { rev: 0.3, del: 0.2, sc: false, robot: 0.7 }] } },
   ];
   // Names from the Italian version, still in saved projects: old -> new.

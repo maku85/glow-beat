@@ -669,6 +669,41 @@ fs.mkdirSync(OUT, { recursive: true });
   assert(dialogs.some(m => m.startsWith('Open the shared project "From a file"')));
   step(`share link (${link.length} characters): opened after asking, as a new project; melodies not duplicated`);
 
+  // --- filter curve ---
+  await page.evaluate(() => { document.querySelector('#arranger').scrollLeft = 0; });
+  await page.locator('.fxbtn').nth(2).click(); await page.click('#curve-edit');
+  assert(await page.isVisible('.curvebar') && await page.locator('.curve.edit').count() === 1);
+  const lane2 = page.locator('.lane.track-row').nth(2);
+  await lane2.scrollIntoViewIfNeeded();
+  const lb = await lane2.boundingBox(), bw = await page.evaluate(() => BAR_W);
+  const pt = (bar, v) => [lb.x + bar * bw + (bar ? 0 : 2), lb.y + (1 - v) * lb.height];
+  await page.mouse.click(...pt(0, 0.1)); await page.mouse.click(...pt(8, 0.95));
+  await page.mouse.move(...pt(8, 0.95)); await page.mouse.down(); await page.mouse.move(...pt(12, 1), { steps: 5 }); await page.mouse.up();
+  const cut = await page.evaluate(() => state.fx[2].cut);
+  assert(cut.length === 2 && cut[0][0] === 0 && Math.abs(cut[0][1] - 0.1) < 0.06 && cut[1][0] === 12 && cut[1][1] > 0.94, JSON.stringify(cut));
+  step('filter curve: click adds points on bar lines, drag moves them ' + JSON.stringify(cut));
+  const bright = await page.evaluate(async () => { // noise through the track: muffled at bar 0, open at bar 12
+    const sr = 22050, bs = barSec(), off = new OfflineAudioContext(1, Math.ceil(13 * bs * sr), sr), m = makeMixer(off, off.destination);
+    const n = off.createBuffer(1, off.length, sr), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const s = off.createBufferSource(); s.buffer = n; s.connect(m.tracks[2].vol); s.start(0);
+    scheduleFilter(m, 0, 13, 0, bs);
+    const o = (await off.startRendering()).getChannelData(0);
+    const at = bar => { const a = Math.round(bar * bs * sr), b = a + Math.round(0.3 * sr); let e = 0, dd = 0; for (let i = a + 1; i < b; i++) { e += o[i] ** 2; dd += (o[i] - o[i - 1]) ** 2; } return Math.sqrt(dd / e); };
+    return [at(0.1), at(6), at(12.1)].map(x => +x.toFixed(2));
+  });
+  assert(bright[0] < 0.2 && bright[1] > bright[0] && bright[2] > bright[1] && bright[2] > 0.8, JSON.stringify(bright));
+  step('the filter follows the curve in the audio (brightness ' + bright.join(' → ') + ')');
+  await page.locator('.cpt').first().click({ button: 'right' });
+  assert.strictEqual(await page.evaluate(() => state.fx[2].cut.length), 1);
+  await page.click('#undo'); await page.waitForFunction(() => state.fx[2].cut.length === 2); step('right click deletes a point; undo brings it back');
+  await page.click('#curve-done');
+  assert(await page.isHidden('.curvebar') && await page.locator('.lane.track-row').nth(2).locator('.curve:not(.edit)').count() === 1
+    && await page.locator('.fxbtn').nth(2).evaluate(b => b.classList.contains('on')));
+  await page.reload(); await page.waitForSelector('body:not(.loading)');
+  assert.strictEqual(await page.evaluate(() => state.fx[2].cut.length), 2); step('Done: the curve stays drawn on the track and is saved');
+  assert.deepStrictEqual(await page.evaluate(() => readProject({ glowbeat: 1, clips: [], fx: [{ cut: [[4, 0.5], [4, 0.9], [70, 1], [2, 'x'], [1, 2], 'no'] }] }).fx[0].cut), [[1, 1], [4, 0.5]]);
+  step('curves from files and links: one point per bar, in range, sorted');
+
   assert.deepStrictEqual(errors.filter(e => !/decode|Unable to decode/i.test(e)), []); step('no JS errors in the console');
   await browser.close();
 })().catch(e => { console.error('✗', e.message, e.stack.split('\n').find(l => l.includes('e2e.js'))); process.exit(1); });

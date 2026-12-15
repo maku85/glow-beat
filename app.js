@@ -28,7 +28,8 @@ state.prog ??= 0; // index in PROGRESSIONS
 setHarmony(state.key, state.prog);
 const rootHz = () => 55 * 2 ** (state.key / 12); // the key's root, A1 = 55 Hz
 state.melodies ??= []; // piano roll melodies, kept as notes: see roll.js
-const FX_OFF = { rev: 0, del: 0, sc: false, robot: 0 }; // reverb send, delay send, robot amount (0..1), sidechain
+const FX_OFF = { rev: 0, del: 0, sc: false, robot: 0, cut: [] }; // reverb send, delay send, robot amount (0..1), sidechain, filter curve
+// cut: low-pass filter curve, [bar, value 0..1] points sorted by bar, none = open. Always replaced, never changed in place.
 state.fx = (state.fx ?? state.vol.map(() => ({}))).map(f => ({ ...FX_OFF, ...f })); // saves from before an effect existed
 state.names ??= state.vol.map((_, i) => `Track ${i + 1}`); // vol, mute, fx, names: parallel arrays, one entry per track
 if (!state.demos) { state.demos = true; state.melodies.push(...DEMO_MELODIES.map((m, i) => ({ ...m, id: i + 1 }))); } // once: deleting them is final
@@ -110,10 +111,12 @@ function buildTracks(m) {
   m.carrier.disconnect();
   m.tracks = state.fx.map(() => {
     const [vol, dry, ring, wet, duck, rev, del] = Array.from({ length: 7 }, () => m.ac.createGain());
+    const filt = m.ac.createBiquadFilter();
+    filt.type = 'lowpass'; filt.Q.value = 4; filt.frequency.value = cutHz(m.ac, 1); // a little resonance: the trance sweep
     ring.gain.value = 0; m.carrier.connect(ring.gain); // output = input x carrier
-    vol.connect(dry).connect(duck); vol.connect(ring).connect(wet).connect(duck);
+    vol.connect(filt); filt.connect(dry).connect(duck); filt.connect(ring).connect(wet).connect(duck);
     duck.connect(m.out); duck.connect(rev).connect(m.reverb); duck.connect(del).connect(m.delay);
-    return { vol, dry, wet, duck, rev, del };
+    return { vol, filt, dry, wet, duck, rev, del };
   });
   state.fx.forEach((_, i) => applyTrack(m, i));
 }
@@ -124,6 +127,25 @@ function applyTrack(m, i) {
   t.vol.gain.value = state.mute[i] || (soloed.size && !soloed.has(i)) ? 0 : state.vol[i];
   t.rev.gain.value = f.rev; t.del.gain.value = f.del * 0.6;
   t.dry.gain.value = 1 - f.robot; t.wet.gain.value = f.robot * 1.5; // ring modulation halves the level
+}
+// Filter curve: value at a bar (straight lines between points, flat before the first and after the last),
+// and the cutoff for a value: 150 Hz closed to fully open (half the sample rate), even steps to the ear.
+function cutAt(pts, bar) {
+  if (!pts.length) return 1;
+  const k = pts.findIndex(p => p[0] > bar);
+  if (k === 0) return pts[0][1];
+  if (k === -1) return pts.at(-1)[1];
+  const [[b0, v0], [b1, v1]] = [pts[k - 1], pts[k]];
+  return v0 + (v1 - v0) * (bar - b0) / (b1 - b0);
+}
+const cutHz = (ac, v) => 150 * (ac.sampleRate / 2 / 150) ** v;
+function scheduleFilter(m, from, to, when, bs) {
+  m.tracks.forEach((t, i) => {
+    const pts = state.fx[i].cut, f = t.filt.frequency;
+    f.cancelScheduledValues(when);
+    f.setValueAtTime(cutHz(m.ac, cutAt(pts, from)), when);
+    for (const [bar, v] of pts) if (bar > from && bar <= to) f.exponentialRampToValueAtTime(cutHz(m.ac, v), when + (bar - from) * bs);
+  });
 }
 // Sidechain: tracks with sc dip on every beat (where the 4/4 kick hits) and swell back.
 function scheduleDuck(m, from, to, when, bs) {
@@ -485,6 +507,7 @@ function renderTracks() {
   fitTrackHeight();
   grid.append(addHead, addLane);
   markFx();
+  renderCurves();
   if (typeof markTargets === 'function') markTargets(); // lessons.js draws its targets inside the lanes
 }
 
@@ -530,7 +553,7 @@ function popup(cls) {
 const showPanel = (p, left, top) => { Object.assign(p.style, { left: left + 'px', top: top + 'px' }); p.hidden = false; };
 
 const fxPanel = popup('');
-function markFx() { fxBtns.forEach((b, i) => b.classList.toggle('on', !!(state.fx[i].rev || state.fx[i].del || state.fx[i].sc || state.fx[i].robot))); }
+function markFx() { fxBtns.forEach((b, i) => b.classList.toggle('on', !!(state.fx[i].rev || state.fx[i].del || state.fx[i].sc || state.fx[i].robot || state.fx[i].cut.length))); }
 function openFx(t, btn) {
   const f = state.fx[t], r = btn.getBoundingClientRect();
   const slider = (label, key, title) => {
@@ -544,10 +567,67 @@ function openFx(t, btn) {
   sc.onchange = () => { f.sc = sc.checked; markFx(); changed(); }; // restarts playback with the new ducking
   const scl = el('label', 'check', 'Sidechain');
   scl.prepend(sc);
+  const curve = button(f.cut.length ? 'Edit filter curve' : 'Draw filter curve', 'Low-pass filter that opens and closes over the song', () => { fxPanel.hidden = true; editCurve(t); });
+  curve.id = 'curve-edit';
   fxPanel.replaceChildren(el('h4', '', `Effects · ${state.names[t]}`), slider('Reverb', 'rev', 'Space and depth'), slider('Delay', 'del', 'Echo in time (dotted 8th)'), slider('Robot', 'robot', 'Robot voice: metallic and synthetic, best on vocals'), scl,
-    el('p', 'hint', 'Sidechain: the volume dips on every kick and swells back, the "breathing" of dance music. Use it on bass and chords.'));
+    el('p', 'hint', 'Sidechain: the volume dips on every kick and swells back, the "breathing" of dance music. Use it on bass and chords.'),
+    curve, el('p', 'hint', 'Filter: muffled when the curve is low, bright when high. Open it slowly in a build-up, close it in the break.'));
   showPanel(fxPanel, r.right + 8, Math.min(r.top, innerHeight - 220));
 }
+// --- filter curve: edited on one track at a time, drawn over its lane; the other tracks show theirs faintly ---
+let curveTrack = -1;
+const curveBar = el('div', 'curvebar');
+curveBar.hidden = true;
+document.body.append(curveBar);
+function editCurve(t) {
+  curveTrack = t;
+  curveBar.replaceChildren(el('span', '', `Filter curve · ${state.names[t]}: click to add a point, drag to move it, right click to delete it`),
+    button('Clear', 'Remove the curve: the filter stays open', () => setCut(t, [])),
+    Object.assign(button('Done', '', endCurve), { id: 'curve-done' }));
+  curveBar.hidden = false;
+  renderCurves();
+}
+function endCurve() { curveTrack = -1; curveBar.hidden = true; renderCurves(); }
+function setCut(t, pts) { state.fx[t] = { ...state.fx[t], cut: pts }; markFx(); renderCurves(); changed(); }
+function renderCurves() {
+  if (curveTrack >= lanes.length) { curveTrack = -1; curveBar.hidden = true; }
+  lanes.forEach((lane, t) => {
+    lane.querySelector('.curve')?.remove();
+    const pts = state.fx[t].cut, editing = t === curveTrack;
+    if (!pts.length && !editing) return;
+    const box = el('div', 'curve' + (editing ? ' edit' : ''));
+    const line = [[0, cutAt(pts, 0)], ...pts, [BARS, cutAt(pts, BARS)]].map(([b, v]) => `${b},${(1 - v) * 100}`).join(' '); // numbers only
+    box.innerHTML = `<svg viewBox="0 0 ${BARS} 100" preserveAspectRatio="none"><polyline points="${line}" vector-effect="non-scaling-stroke"/></svg>`;
+    if (editing) {
+      pts.forEach(([b, v], k) => {
+        const d = Object.assign(el('div', 'cpt'), { style: `left:calc(var(--bar-w) * ${b});top:${(1 - v) * 100}%`, title: `Bar ${b + 1} · ${Math.round(v * 100)}%` });
+        d.dataset.k = String(k);
+        box.append(d);
+      });
+      box.onpointerdown = e => curveDrag(e, box);
+      box.oncontextmenu = e => {
+        e.preventDefault();
+        const k = /** @type {HTMLElement} */ (e.target).dataset.k;
+        if (k !== undefined) setCut(t, pts.filter((_, i) => i !== +k));
+      };
+    }
+    lane.append(box);
+  });
+}
+// Points snap to bar lines; one point per bar. The curve is redrawn while dragging and saved on release.
+function curveDrag(e, box) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const t = curveTrack, r = box.getBoundingClientRect(), k = /** @type {HTMLElement} */ (e.target).dataset.k;
+  const base = k === undefined ? state.fx[t].cut : state.fx[t].cut.filter((_, i) => i !== +k);
+  const at = ev => [Math.max(0, Math.min(BARS, Math.round((ev.clientX - r.left) / BAR_W))), Math.round(Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / r.height)) * 100) / 100];
+  const placed = ev => { const p = at(ev); return [...base.filter(q => q[0] !== p[0]), p].sort((a, b) => a[0] - b[0]); };
+  const move = ev => { state.fx[t] = { ...state.fx[t], cut: placed(ev) }; renderCurves(); };
+  const up = ev => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); setCut(t, placed(ev)); };
+  move(e);
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
+}
+
 renderTracks();
 
 // Drop a clip; whatever it overlaps on that track is replaced.
@@ -656,13 +736,14 @@ function schedule(from, when) {
     p.sources.push(src);
   }
   scheduleDuck(mixer, from, p.len, when, bs);
+  scheduleFilter(mixer, from, p.len, when, bs);
   p.timer = setTimeout(() => loop ? schedule(p.a, end) : stop(p.a), (end - ctx.currentTime - (loop ? 1.5 : 0)) * 1000);
 }
 
 function stop(at) {
   if (playing) {
     clearTimeout(playing.timer); playing.sources.forEach(s => s.stop()); playing = null;
-    mixer.tracks.forEach(t => { t.duck.gain.cancelScheduledValues(0); t.duck.gain.value = 1; });
+    mixer.tracks.forEach(t => { t.duck.gain.cancelScheduledValues(0); t.duck.gain.value = 1; t.filt.frequency.cancelScheduledValues(0); t.filt.frequency.value = cutHz(ctx, 1); });
   }
   if (at !== undefined) cursor = at;
   $('#play').textContent = '▶ Play';
@@ -731,6 +812,7 @@ async function exportWav() {
     s.start(c.bar * bs); s.stop((c.bar + lenOf(c)) * bs);
   }
   scheduleDuck(m, 0, len, 0, bs);
+  scheduleFilter(m, 0, len, 0, bs);
   const r = await off.startRendering();
   const a = el('a');
   a.href = URL.createObjectURL(new Blob([encodeWav([r.getChannelData(0), r.getChannelData(1)], sr)], { type: 'audio/wav' }));
@@ -805,6 +887,9 @@ function readProject(d) {
   const int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
   const num = (x, lo, hi) => Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : lo;
   const text = (x, def) => typeof x === 'string' && x.trim() ? x.trim().slice(0, 40) : def;
+  const cut = pts => { const bars = new Set(); return (Array.isArray(pts) ? pts : []) // one point per bar, sorted
+    .filter(p => Array.isArray(p) && int(p[0], 0, BARS) && Number.isFinite(p[1]) && !bars.has(p[0]) && bars.add(p[0]))
+    .map(p => [p[0], num(p[1], 0, 1)]).sort((a, b) => a[0] - b[0]); };
   if (d?.glowbeat !== 1 || !Array.isArray(d.clips) || !Array.isArray(d.fx)) throw new Error('not a Glowbeat project');
   const n = Math.min(Math.max(d.fx.length, MIN_TRACKS), MAX_TRACKS), at = (a, i) => Array.isArray(a) ? a[i] : undefined;
   return {
@@ -812,7 +897,7 @@ function readProject(d) {
     bpm: int(d.bpm, 60, 200) ? d.bpm : 120,
     key: int(d.key, -5, 6) ? d.key : 0,
     prog: int(d.prog, 0, PROGRESSIONS.length - 1) ? d.prog : 0,
-    fx: Array.from({ length: n }, (_, i) => { const f = d.fx[i] ?? {}; return { rev: num(f.rev, 0, 1), del: num(f.del, 0, 1), sc: f.sc === true, robot: num(f.robot, 0, 1) }; }),
+    fx: Array.from({ length: n }, (_, i) => { const f = d.fx[i] ?? {}; return { rev: num(f.rev, 0, 1), del: num(f.del, 0, 1), sc: f.sc === true, robot: num(f.robot, 0, 1), cut: cut(f.cut) }; }),
     names: Array.from({ length: n }, (_, i) => text(at(d.names, i), `Track ${i + 1}`)),
     vol: Array.from({ length: n }, (_, i) => Number.isFinite(at(d.vol, i)) ? num(at(d.vol, i), 0, 1) : 0.8),
     mute: Array.from({ length: n }, (_, i) => at(d.mute, i) === true),

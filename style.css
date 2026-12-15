@@ -280,3 +280,13 @@ body.lib-closed #lib-toggle { width: 24px; letter-spacing: 2px; writing-mode: ve
 .head .hrow .tname { flex: 1; width: auto; min-width: 0; }
 .head .hrow input[type=range] { width: 56px; flex: 1; }
 .head .hrow button { padding: 2px 7px; }
+/* filter curve over a lane */
+.curve { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--bar-w) * var(--bars)); pointer-events: none; z-index: 2; }
+.curve svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.curve polyline { fill: none; stroke: rgba(255, 176, 32, .5); stroke-width: 2; }
+.curve.edit { pointer-events: auto; cursor: crosshair; background: rgba(255, 176, 32, .07); box-shadow: inset 0 0 0 1px rgba(255, 176, 32, .5); }
+.curve.edit polyline { stroke: #ffb020; }
+.cpt { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: #ffb020; box-shadow: 0 0 8px #ffb020; cursor: grab; }
+.curvebar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 25; display: flex; gap: 10px; align-items: center;
+  padding: 8px 12px; border-radius: 10px; background: var(--panel); border: 1px solid #ffb020; box-shadow: 0 8px 30px rgba(0, 0, 0, .6); font-size: 13px; }
+.curvebar[hidden] { display: none; }

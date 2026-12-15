@@ -12,7 +12,7 @@ No build and no install: it is plain HTML, CSS and JavaScript on the Web Audio A
 - **Sounds:** synthesized loops that follow any tempo, Surge XT one-shots and loops, vocals, and your own samples or microphone recordings.
 - **Piano roll:** 30 instruments, 13 of them sampled from Surge XT. Notes of each bar's chord are highlighted.
 - **Key and chords:** each project picks a minor key and one of 4 chord progressions. Every built-in loop and melody follows them, so the sounds always fit together.
-- **Mixer:** per-track volume, mute and solo, reverb, delay, sidechain and a robot voice effect.
+- **Mixer:** per-track volume, mute and solo, reverb, delay, sidechain, a robot voice effect and a low-pass filter whose curve you draw over the track (the classic build-up sweep).
 - **Demos:** two songs to explore: *Uplift* (trance, 140 BPM) and *Acid Night* (acid house, 128 BPM).
 - **Lessons:** a guided course that builds a track step by step.
 - **Projects:** several projects saved in the browser. A project can also be saved to a file or shared as a link (it opens as a new project), and the song can be exported as WAV. Imported sounds stay in your browser.
