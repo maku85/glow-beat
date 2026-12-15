@@ -2,9 +2,9 @@
 // rendered at the project tempo (renderMelodies in app.js). Uses app.js globals: loaded after it.
 const ROW = 18, LOW = 45, HIGH = 81; // range A2..A5
 let CELL = +(localStorage.getItem('glowbeat-roll-zoom') ?? 22); // px per 16th note: the zoom
-const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const SCALE = new Set([9, 11, 0, 2, 4, 5, 7]); // A natural minor, as pitch classes
-const noteName = m => NAMES[m % 12] + (Math.floor(m / 12) - 1);
+// notes are kept in A minor and sound in the project's key (state.key): the labels show what you hear
+const noteName = m => spell(m + state.key, state.key) + (Math.floor((m + state.key) / 12) - 1);
 const inScale = m => SCALE.has(m % 12);
 
 const roll = el('div', 'roll');

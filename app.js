@@ -23,6 +23,10 @@ const state = (() => {
   return { clips: [], vol: Array(MIN_TRACKS).fill(0.8), mute: Array(MIN_TRACKS).fill(false) };
 })();
 state.bpm ??= 120;
+state.key ??= 0; // semitones from A minor
+state.prog ??= 0; // index in PROGRESSIONS
+setHarmony(state.key, state.prog);
+const rootHz = () => 55 * 2 ** (state.key / 12); // the key's root, A1 = 55 Hz
 state.melodies ??= []; // piano roll melodies, kept as notes: see roll.js
 const FX_OFF = { rev: 0, del: 0, sc: false, robot: 0 }; // reverb send, delay send, robot amount (0..1), sidechain
 state.fx = (state.fx ?? state.vol.map(() => ({}))).map(f => ({ ...FX_OFF, ...f })); // saves from before an effect existed
@@ -42,7 +46,7 @@ let nextId = Math.max(0, ...state.clips.map(c => c.id)) + 1;
 
 // --- undo/redo: snapshots of the project (not melodies, which the piano roll saves on its own) ---
 const undoHist = { list: [], at: -1, slider: null, restoring: false };
-const snapshot = () => JSON.stringify({ clips: state.clips, bpm: state.bpm, fx: state.fx, names: state.names, vol: state.vol, mute: state.mute });
+const snapshot = () => JSON.stringify({ clips: state.clips, bpm: state.bpm, key: state.key, prog: state.prog, fx: state.fx, names: state.names, vol: state.vol, mute: state.mute });
 function record() {
   if (undoHist.restoring) return;
   const snap = snapshot();
@@ -62,7 +66,7 @@ async function undoTo(at) {
   const s = JSON.parse(undoHist.list[at]);
   undoHist.restoring = true;
   try {
-    if (s.bpm !== state.bpm) await replaceProject(s.clips, s.bpm, s);
+    if (s.bpm !== state.bpm || s.key !== state.key || s.prog !== state.prog) await replaceProject(s.clips, s.bpm, s);
     else { state.clips = s.clips; setTracks(s); changed(); }
     nextId = Math.max(nextId, ...state.clips.map(c => c.id + 1));
   } finally { undoHist.restoring = false; }
@@ -93,9 +97,9 @@ function makeMixer(ac, out) {
   const delay = ac.createDelay(2), feedback = ac.createGain(), tone = ac.createBiquadFilter();
   feedback.gain.value = 0.35; tone.type = 'lowpass'; tone.frequency.value = 3500; // each echo a bit darker
   delay.connect(tone).connect(feedback).connect(delay); tone.connect(out);
-  // Robot: ring modulation, the track multiplied by a 55 Hz sine (an A, the key of every sound): metallic, synthetic.
+  // Robot: ring modulation, the track multiplied by a sine on the key's root (55 Hz = A): metallic, synthetic.
   const carrier = ac.createOscillator();
-  carrier.frequency.value = 55; carrier.start();
+  carrier.frequency.value = rootHz(); carrier.start();
   const m = { ac, out, reverb, delay, carrier, tracks: [] };
   setDelayTime(m);
   buildTracks(m);
@@ -347,17 +351,38 @@ async function setBpm(bpm) {
   state.bpm = bpm;
   setDelayTime(mixer);
   state.clips = state.clips.filter(c => !gone.includes(c));
+  await rerender();
+}
+// Key and chord progression: every synthesised sound and melody is rendered again; recordings stay as they are.
+async function setKey(key, prog) {
+  stop(0);
+  state.key = key; state.prog = prog;
+  await rerender();
+}
+async function rerender() {
+  setHarmony(state.key, state.prog); markHarmony();
+  mixer.carrier.frequency.value = rootHz();
   document.body.classList.add('loading');
   try {
-    Object.assign(buffers, await renderSounds(ctx.sampleRate, bpm));
+    Object.assign(buffers, await renderSounds(ctx.sampleRate, state.bpm));
     Object.values(byId).forEach(s => raws[s.id] && fit(s));
     await renderMelodies();
-    await loadPacks(bpm);
+    await loadPacks(state.bpm);
   } catch (e) { errors.push(e); showErrors(); }
   document.body.classList.remove('loading');
   renderLibrary(); changed();
 }
 $('#bpm').onchange = e => setBpm(+e.target.value);
+const keySel = /** @type {HTMLSelectElement} */ ($('#key')), progSel = /** @type {HTMLSelectElement} */ ($('#prog'));
+keySel.replaceChildren(...Array.from({ length: 12 }, (_, i) => i - 5).map(k => Object.assign(el('option', '', spell(9 + k, k) + ' minor'), { value: k })));
+function markHarmony() {
+  keySel.value = String(state.key);
+  progSel.replaceChildren(...PROGRESSIONS.map((p, i) => Object.assign(el('option', '', p.map(d => chordName(d, state.key)).join(' ')), { value: i })));
+  progSel.value = String(state.prog);
+}
+keySel.onchange = () => setKey(+keySel.value, state.prog);
+progSel.onchange = () => setKey(state.key, +progSel.value);
+markHarmony();
 
 // --- grid ---
 const grid = $('#grid'), arranger = $('#arranger');
@@ -720,8 +745,10 @@ async function replaceProject(clips, bpm, tracks) {
   try {
     setLoop(null); stop(0);
     state.clips = []; // first, so setBpm has nothing to ask about
-    if (bpm !== state.bpm) { $('#bpm').value = bpm; await setBpm(bpm); }
-    state.clips = clips.filter(c => byId[c.sampleId]).map(c => ({ ...c, id: nextId++ })); // e.g. demo vocals when vocals.js is absent
+    const key = tracks?.key ?? 0, prog = tracks?.prog ?? 0, retune = key !== state.key || prog !== state.prog;
+    state.key = key; state.prog = prog;
+    if (bpm !== state.bpm) { $('#bpm').value = bpm; await setBpm(bpm); } else if (retune) await rerender();
+    state.clips = clips.map(c => ({ ...c, sampleId: renamed(c.sampleId), id: nextId++ })).filter(c => byId[c.sampleId]); // e.g. demo vocals when vocals.js is absent
     if (tracks) setTracks(tracks);
     renderLibrary(); changed();
   } finally { undoHist.restoring = outer; }
@@ -765,6 +792,94 @@ async function loadDemo({ title, bpm, song, tracks }) {
   await openProject({ pid: freshId(), title, clips, bpm, ...tracks });
 }
 
+// --- project files and share links: the project with the melodies it uses. Imported sounds stay in this browser. ---
+const SITE = 'https://maku85.github.io/glow-beat/'; // share links made from file:// point here
+function projectData() {
+  const used = new Set(state.clips.map(c => c.sampleId));
+  const imports = state.clips.filter(c => c.sampleId.startsWith('user:')).length;
+  if (imports) alert(`${imports} blocks use sounds you imported: they stay in this browser and are not shared.`);
+  return { glowbeat: 1, title: state.title, ...JSON.parse(snapshot()), melodies: state.melodies.filter(m => used.has('Mel:' + m.id)) };
+}
+// A file or link comes from anyone: rebuild every field from what is valid, drop the rest.
+function readProject(d) {
+  const int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
+  const num = (x, lo, hi) => Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : lo;
+  const text = (x, def) => typeof x === 'string' && x.trim() ? x.trim().slice(0, 40) : def;
+  if (d?.glowbeat !== 1 || !Array.isArray(d.clips) || !Array.isArray(d.fx)) throw new Error('not a Glowbeat project');
+  const n = Math.min(Math.max(d.fx.length, MIN_TRACKS), MAX_TRACKS), at = (a, i) => Array.isArray(a) ? a[i] : undefined;
+  return {
+    title: text(d.title, 'Shared project'),
+    bpm: int(d.bpm, 60, 200) ? d.bpm : 120,
+    key: int(d.key, -5, 6) ? d.key : 0,
+    prog: int(d.prog, 0, PROGRESSIONS.length - 1) ? d.prog : 0,
+    fx: Array.from({ length: n }, (_, i) => { const f = d.fx[i] ?? {}; return { rev: num(f.rev, 0, 1), del: num(f.del, 0, 1), sc: f.sc === true, robot: num(f.robot, 0, 1) }; }),
+    names: Array.from({ length: n }, (_, i) => text(at(d.names, i), `Track ${i + 1}`)),
+    vol: Array.from({ length: n }, (_, i) => Number.isFinite(at(d.vol, i)) ? num(at(d.vol, i), 0, 1) : 0.8),
+    mute: Array.from({ length: n }, (_, i) => at(d.mute, i) === true),
+    clips: d.clips.filter(c => typeof c?.sampleId === 'string' && c.sampleId.length < 300 && int(c.track, 0, n - 1) && int(c.bar, 0, BARS - 1))
+      .map(c => ({ sampleId: c.sampleId, track: c.track, bar: c.bar, ...(int(c.pitch, -12, 12) && c.pitch ? { pitch: c.pitch } : {}) })),
+    melodies: (Array.isArray(d.melodies) ? d.melodies : []).filter(m => int(m?.id, 1, 1e9) && [1, 2, 4, 8].includes(m.bars) && Array.isArray(m.notes)).map(m => ({
+      id: m.id, name: text(m.name, 'Melody'), inst: text(m.inst, 'Supersaw'), bars: m.bars,
+      notes: m.notes.filter(x => int(x?.midi, 0, 127) && int(x.step, 0, m.bars * 16 - 1) && int(x.len, 1, m.bars * 16)).map(x => ({ midi: x.midi, step: x.step, len: x.len })),
+    })),
+  };
+}
+// Opens as a new project. Its melodies join the shared ones, unless an identical one is already there.
+async function importProject(d) {
+  if (localStorage.getItem(BACKUP)) return alert('Exit the lesson first: it is using the open project.'); // lessons.js
+  const p = readProject(d), ids = {}, added = [];
+  for (const m of p.melodies) {
+    const same = state.melodies.find(x => x.name === m.name && x.inst === m.inst && x.bars === m.bars && JSON.stringify(x.notes) === JSON.stringify(m.notes));
+    const id = same?.id ?? Math.max(0, ...state.melodies.map(x => x.id)) + 1;
+    if (!same) { const mel = { ...m, id }; state.melodies.push(mel); added.push(mel); }
+    ids['Mel:' + m.id] = 'Mel:' + id;
+  }
+  await renderMelodies(added);
+  const clips = p.clips.map(c => ({ ...c, sampleId: ids[c.sampleId] ?? c.sampleId }));
+  const missing = clips.filter(c => !byId[c.sampleId]).length;
+  await openProject({ ...p, clips, pid: freshId() });
+  if (missing) alert(`${missing} blocks use sounds this browser does not have (sounds imported by whoever made the project): they were left out.`);
+}
+
+function saveFile() {
+  const a = el('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(projectData())], { type: 'application/json' }));
+  a.download = `${state.title.replace(/[^\w -]+/g, '').trim() || 'project'}.glowbeat.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const fileInput = Object.assign(el('input'), { type: 'file', accept: '.json,application/json', hidden: true });
+fileInput.onchange = async () => {
+  const f = fileInput.files?.[0]; fileInput.value = '';
+  if (!f) return;
+  let d;
+  try { d = JSON.parse(await f.text()); readProject(d); } catch { return alert(`"${f.name}" is not a Glowbeat project.`); }
+  await importProject(d);
+};
+document.body.append(fileInput);
+
+// Link: the project as gzipped JSON in the URL fragment (base64url), which never reaches the server.
+const gzip = async (/** @type {BlobPart} */ s, /** @type {boolean} */ unzip = false) =>
+  new Response(new Blob([s]).stream().pipeThrough(unzip ? new DecompressionStream('gzip') : new CompressionStream('gzip')));
+async function shareLink() {
+  const bytes = new Uint8Array(await (await gzip(JSON.stringify(projectData()))).arrayBuffer());
+  let bin = ''; for (const b of bytes) bin += String.fromCharCode(b);
+  const url = (location.protocol === 'file:' ? SITE : location.href.split('#')[0]) + '#p=' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  try { await navigator.clipboard.writeText(url); alert('Link copied: whoever opens it gets this project (as a new one).'); } catch { prompt('Copy this link:', url); }
+}
+async function openFromHash() {
+  const m = location.hash.match(/^#p=([\w-]+)$/);
+  if (!m) return;
+  history.replaceState(null, '', location.href.split('#')[0]); // a reload must not open it again
+  let d;
+  try {
+    const bin = atob(m[1].replace(/-/g, '+').replace(/_/g, '/'));
+    d = JSON.parse(await (await gzip(Uint8Array.from(bin, c => c.charCodeAt(0)), true)).text());
+    readProject(d);
+  } catch { return alert('This link does not contain a valid Glowbeat project.'); }
+  if (confirm(`Open the shared project "${readProject(d).title}"? Your current project stays in Projects.`)) await importProject(d);
+}
+window.addEventListener('hashchange', openFromHash);
+
 const projectsPanel = el('aside', 'lesson settings projects');
 projectsPanel.hidden = true;
 document.body.append(projectsPanel);
@@ -802,6 +917,9 @@ $('#play').onclick = togglePlay;
 $('#stop').onclick = () => stop(loopRange ? loopRange[0] : 0); // the section stays: × on the ruler removes it
 $('#loop').onchange = () => playing && play(position());
 $('#export').onclick = exportWav;
+$('#save-file').onclick = saveFile;
+$('#open-file').onclick = () => fileInput.click();
+$('#share').onclick = shareLink;
 $('#projects-open').onclick = () => { projectsPanel.hidden = false; settings.hidden = true; renderProjects(); };
 markTitle();
 $('#undo').onclick = undo;
@@ -886,4 +1004,4 @@ Promise.all([
 }).catch(e => errors.push(e)).finally(() => {
   document.body.classList.remove('loading');
   showErrors();
-});
+}).then(openFromHash); // a share link

@@ -38,6 +38,9 @@
       <summary>Project ▾</summary>
       <div>
         <button id="projects-open">Projects…</button>
+        <button id="save-file">Save to file</button>
+        <button id="open-file">Open file…</button>
+        <button id="share">Copy share link</button>
         <button id="export">Export WAV</button>
       </div>
     </details>
@@ -53,7 +56,8 @@
       <span id="pos" class="pos" title="Position">Bar 1</span>
       <span class="beats" title="Beat"><i></i><i></i><i></i><i></i></span>
       <label class="bpm" title="Project tempo">BPM <select id="bpm"></select></label>
-      <span class="key" title="Every sound is in A minor, so they always fit together">A minor</span>
+      <label class="key" title="Key: every built-in sound and melody follows it">Key <select id="key"></select></label>
+      <label class="key" title="Chords, one per bar: the built-in loops follow them, so they always fit together">Chords <select id="prog"></select></label>
     </div>
     <canvas id="spectrum" width="480" height="64" title="Spectrum"></canvas>
     <div id="meter" title="Output level"><i></i></div>

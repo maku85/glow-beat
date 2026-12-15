@@ -1,11 +1,36 @@
 // Built-in loops, synthesised at startup so the app needs no sample files.
-// Every loop is in A minor, chords Am-F-C-G (one per bar): any combination fits together.
-// Rendered at the project tempo: renderSounds sets BAR/STEP before calling the play functions.
+// Every loop is written in A minor over Am-F-C-G (one chord per bar): any combination fits together.
+// Rendered at the project tempo, key and progression: renderSounds sets BAR/STEP and setHarmony the rest
+// before the play functions run.
 (function () {
-  let BAR, STEP;
-  const hz = Core.noteHz;
-  const CHORDS = [[57, 60, 64], [53, 57, 60], [55, 60, 64], [55, 59, 62]]; // Am F C G
+  let BAR, STEP, KEY = 0; // KEY: semitones from A minor, applied to every synthesised note
+  const hz = m => Core.noteHz(m + KEY);
+  const CHORDS = [[57, 60, 64], [53, 57, 60], [55, 60, 64], [55, 59, 62]]; // Am F C G: changed in place by setHarmony
   const ROOTS = [45, 41, 48, 43];
+  const CHORD_NAMES = ['Am', 'F', 'C', 'G'];
+
+  // Harmony: progressions as scale degrees of A minor (0 = Am, 5 = F...), one chord per bar.
+  const OFFS = [0, 2, 3, 5, 7, 8, 10]; // A natural minor, semitones from A
+  const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const FLAT_KEYS = [5, -2, 3, -4, 1, 6]; // D, G, C, F, Bb, Eb minor: written with flats
+  window.spell = (p, key) => (FLAT_KEYS.includes(key) ? FLATS : SHARPS)[(p % 12 + 12) % 12];
+  const QUALITY = ['m', 'dim', '', 'm', 'm', '', ''];
+  const PROGRESSIONS = [[0, 5, 2, 6], [0, 6, 5, 6], [0, 3, 5, 6], [5, 6, 0, 0]];
+  let PROG = PROGRESSIONS[0];
+  const pc = d => (9 + OFFS[(d % 7 + 7) % 7]) % 12;
+  const above = (p, lo) => lo + ((p - lo) % 12 + 12) % 12; // the note of pitch class p in [lo, lo + 12)
+  window.PROGRESSIONS = PROGRESSIONS;
+  window.chordName = (d, key) => spell(pc(d) + key, key) + QUALITY[d];
+  window.setHarmony = (key, prog) => {
+    KEY = key; PROG = PROGRESSIONS[prog] ?? PROGRESSIONS[0];
+    PROG.forEach((d, b) => {
+      CHORDS[b] = [0, 2, 4].map(i => above(pc(d + i), 53)).sort((x, y) => x - y); // voiced in F3..E4, like the originals
+      ROOTS[b] = above(pc(d), 41);
+      CHORD_NAMES[b] = chordName(d, key);
+    });
+  };
+  // Move a note of A minor by d scale steps.
+  const degShift = (m, d) => { const o = Math.floor((m - 9) / 12), n = 7 * o + OFFS.indexOf(m - 9 - 12 * o) + d; return 9 + 12 * Math.floor(n / 7) + OFFS[(n % 7 + 7) % 7]; };
 
   const noiseCache = new WeakMap();
   function noiseBuf(ctx) {
@@ -154,6 +179,9 @@
   const lead1 = [[0, 76, 4], [4, 74, 2], [6, 72, 2], [8, 69, 8], [16, 72, 4], [20, 69, 2], [22, 72, 2], [24, 77, 8],
     [32, 76, 4], [36, 72, 4], [40, 79, 8], [48, 74, 4], [52, 71, 4], [56, 74, 6], [62, 71, 2]];
 
+  // lead1 is written over Am-F-C-G: each bar moves by the scale steps (at most 3) between its chord and the progression's
+  const lead = () => lead1.map(([i, n, l]) => { const d = PROG[i >> 4] - PROGRESSIONS[0][i >> 4]; return [i, degShift(n, (d % 7 + 10) % 7 - 3), l]; });
+
   const S = (cat, name, bars, play) => ({ id: `${cat}:${name}`, cat, name, bars, play });
   window.SOUNDS = [
     S('Drum', 'Kick 4/4', 1, hits('x...x...x...x...', kick)),
@@ -168,7 +196,7 @@
     S('Drum', 'Snare Roll', 4, (ctx, out) => [4, 2, 1, 0.5].forEach((div, b) => { // quarters -> 32nds, getting louder
       for (let k = 0; k < 16 / div; k++) noise(ctx, out, b * BAR + k * div * STEP, 0.1, 'highpass', 1800, 0.1 + 0.1 * b);
     })),
-    S('Drum', 'Beat Break', 1, layer(hits('x.........x.....', kick), hits('....x..x.x..x...', snare), hits('X.x.X.x.X.x.X.x.', hat))),
+    S('Drum', 'Beat Break', 1, (ctx, out) => layer(hits('x.........x.....', kick), hits('....x..x.x..x...', snare), hits('X.x.X.x.X.x.X.x.', hat))(ctx, quieter(ctx, out, 0.8))), // kick and snare overlap
 
     S('Bass', 'Bass Root', 4, perBar((ctx, out, t, ch, r) => { for (let i = 0; i < 8; i++) tone(ctx, out, t + i * 2 * STEP, STEP * 1.8, r, { vol: 0.25, cutoff: 600 }); })),
     S('Bass', 'Bass Offbeat', 4, perBar((ctx, out, t, ch, r) => { for (const i of [2, 6, 10, 14]) tone(ctx, out, t + i * STEP, STEP * 1.8, r, { vol: 0.28, cutoff: 900 }); })),
@@ -184,8 +212,8 @@
     S('Synth', 'Pluck', 4, perBar((ctx, out, t, ch) => { for (let i = 0; i < 16; i++) tone(ctx, out, t + i * STEP, STEP * 2, ch[[0, 1, 2, 1, 2, 0, 1, 2][i % 8]] + 24, { vol: 0.12, cutoff: 3500 }); })),
     S('Synth', 'Keys', 4, perBar((ctx, out, t, ch) => { for (const i of [0, 8]) ch.forEach(n => tone(ctx, out, t + i * STEP, BAR / 2, n, { type: 'triangle', vol: 0.12 })); })),
 
-    S('Lead', 'Melody', 4, (ctx, out) => lead1.forEach(([i, n, l]) => tone(ctx, out, i * STEP, l * STEP * 0.95, n, { type: 'square', vol: 0.2, cutoff: 3000 }))),
-    S('Lead', 'Supersaw', 4, (ctx, out) => lead1.forEach(([i, n, l]) => saw5(ctx, out, i * STEP, l * STEP * 0.95, n, { vol: 0.2, cutoff: 5000 }))),
+    S('Lead', 'Melody', 4, (ctx, out) => lead().forEach(([i, n, l]) => tone(ctx, out, i * STEP, l * STEP * 0.95, n, { type: 'square', vol: 0.2, cutoff: 3000 }))),
+    S('Lead', 'Supersaw', 4, (ctx, out) => lead().forEach(([i, n, l]) => saw5(ctx, out, i * STEP, l * STEP * 0.95, n, { vol: 0.2, cutoff: 5000 }))),
     S('Lead', 'Hook', 4, perBar((ctx, out, t, ch) => [0, 3, 6, 8, 11, 14].forEach((i, k) => tone(ctx, out, t + i * STEP, STEP * 2, ch[[2, 1, 0, 1, 2, 1][k]] + 12, { vol: 0.2, cutoff: 2500 })))),
 
     S('FX', 'Riser', 2, (ctx, out) => { const f = noise(ctx, out, 0, 2 * BAR, 'bandpass', 200, 0.3, true); f.frequency.exponentialRampToValueAtTime(8000, 2 * BAR); }),
@@ -233,7 +261,7 @@
     S('Synth', 'Choir Pad', 4, perBar((ctx, out, t, ch) => ch.forEach(n => choir(ctx, out, t, BAR, n)))),
     S('Synth', 'Vox Chop Ooh', 4, perBar((ctx, out, t, ch) => [0, 3, 6, 8, 11, 14].forEach((i, k) => vowel(ctx, out, t + i * STEP, STEP * 1.5, ch[[0, 2, 1, 2, 0, 1][k]] + 12, OOH)))),
     S('Synth', 'Vox Chop Aah', 4, perBar((ctx, out, t, ch) => [0, 2, 4, 7, 10, 12].forEach((i, k) => vowel(ctx, out, t + i * STEP, STEP * 1.2, ch[[2, 1, 0, 1, 2, 0][k]] + 12, AAH)))),
-    S('Lead', 'Trance Pluck', 4, (ctx, out) => lead1.forEach(([i, n, l]) => saw5(ctx, out, i * STEP, Math.min(l, 3) * STEP, n, { vol: 0.17, cutoff: 4000 }))),
+    S('Lead', 'Trance Pluck', 4, (ctx, out) => lead().forEach(([i, n, l]) => saw5(ctx, out, i * STEP, Math.min(l, 3) * STEP, n, { vol: 0.17, cutoff: 4000 }))),
     S('Lead', 'Chiptune', 4, perBar((ctx, out, t, ch) => { for (let i = 0; i < 32; i++) tone(ctx, out, t + i * STEP / 2, STEP / 2 * 0.9, ch[i % 3] + 24, { type: 'square', vol: 0.09, cutoff: 8000, hold: true }); })),
     S('FX', 'Noise Sweep Up', 1, (ctx, out) => { const f = noise(ctx, out, 0, BAR, 'highpass', 200, 0.12, true); f.frequency.exponentialRampToValueAtTime(12000, BAR); }),
     S('FX', 'Noise Sweep Down', 2, (ctx, out) => { const f = noise(ctx, out, 0, 2 * BAR, 'lowpass', 12000, 0.22, true); f.frequency.exponentialRampToValueAtTime(150, 2 * BAR); }),
@@ -274,6 +302,7 @@
   window.addSampled = (name, notes) => {
     const roots = Object.keys(notes).map(Number);
     INST[name] = (c, o, t, d, m) => {
+      m += KEY;
       const root = roots.reduce((a, b) => Math.abs(b - m) < Math.abs(a - m) ? b : a);
       const s = c.createBufferSource(), g = c.createGain();
       s.buffer = notes[root]; s.playbackRate.value = 2 ** ((m - root) / 12);
@@ -305,15 +334,15 @@
     S('Bass', 'Acidofil Line', 4, perBar((c, o, t, ch, r) => [...'1.o11.o1.1o.11o.'].forEach((k, i) => k !== '.' && acidofil(c, o, t + i * STEP, STEP * 0.9, r + (k === 'o' ? 12 : 0))))),
     S('Bass', 'FM Roll', 4, perBar((c, o, t, ch, r) => { for (let i = 0; i < 16; i++) if (i % 4) fmBass(c, o, t + i * STEP, STEP * 0.9, r); })),
     S('Synth', 'Trance Arp', 4, perBar((c, o, t, ch) => { for (let i = 0; i < 16; i++) trancy(c, o, t + i * STEP, STEP * 1.5, ch[[0, 1, 2, 1][i % 4]] + 12); })),
-    S('Synth', 'House Organ Stabs', 4, perBar((c, o, t, ch) => { for (const i of [2, 5, 8, 11, 13]) ch.forEach(n => houseOrgan(c, o, t + i * STEP, STEP * 1.5, n)); })),
+    S('Synth', 'Deep Organ Stabs', 4, perBar((c, o, t, ch) => { for (const i of [2, 5, 8, 11, 13]) ch.forEach(n => houseOrgan(c, o, t + i * STEP, STEP * 1.5, n)); })),
     S('Synth', 'DX Chords', 4, perBar((c, o, t, ch) => { for (const [i, l] of [[0, 3], [3, 3], [6, 10]]) ch.forEach(n => dxep(c, o, t + i * STEP, l * STEP, n + 12)); })),
-    S('Lead', 'Classic Riff', 4, (c, o) => lead1.forEach(([i, n, l]) => classic(c, o, i * STEP, l * STEP * 0.95, n))),
+    S('Lead', 'Classic Riff', 4, (c, o) => lead().forEach(([i, n, l]) => classic(c, o, i * STEP, l * STEP * 0.95, n))),
     S('Lead', 'Scream Hook', 4, perBar((c, o, t, ch) => [0, 3, 6, 8, 11, 14].forEach((i, k) => scream(c, o, t + i * STEP, STEP * 2, ch[[2, 1, 0, 1, 2, 1][k]] + 12)))),
   ];
   // Returns the loops added: none if an instrument or drum is missing.
   window.addSurgeLoops = () => [...needs].every(n => HITS[n] || INST[n]) && !SOUNDS.includes(SURGE[0]) ? (SOUNDS.push(...SURGE), SURGE) : [];
   window.CHORDS = CHORDS;
-  window.CHORD_NAMES = ['Am', 'F', 'C', 'G'];
+  window.CHORD_NAMES = CHORD_NAMES;
   window.playNote = (ctx, out, inst, midi, dur) => (INST[inst] ?? INST.Supersaw)(ctx, out, ctx.currentTime, dur, midi);
 
   // Original example melodies (italo-dance style), seeded once into the user's melodies.
@@ -383,7 +412,7 @@
     [['Drum:Hat 8th', r(8, 15)], ['Drum:Open Hat', r(16, 31)], ['Drum:Snare Roll', [44]], ['Drum:Hat 16th', r(48, 63)]],
     [['Bass:FM Roll', r(16, 28, 4)], ['Bass:Sub Bass', [40]], ['Bass:Rubber Offbeat', r(48, 60, 4)]],
     [['Bass:Acidofil Line', r(8, 28, 4)], ['Mel:7', r(48, 60, 4)]],
-    [['Synth:House Organ Stabs', [24, 28, ...r(48, 60, 4)]], ['Synth:Strings', r(32, 44, 4)]],
+    [['Synth:Deep Organ Stabs', [24, 28, ...r(48, 60, 4)]], ['Synth:Strings', r(32, 44, 4)]],
     [['Synth:FM Bells', [32, 36]], ['Mel:8', [40, 44]], ['Lead:Scream Hook', r(48, 60, 4)]],
     [['FX:Riser 8', [8, 40]], ['FX:Crash', [16, 48]], ['FX:Downlifter', [32]], ['FX:Fireworks@any', [33]], ['FX:Impact', [56]], ['FX:Zap', [63]]],
     [['Vocal:Listen', [0]], ['Vocal:Everybody', [15]], ["Vocal:Let's go", [31]], ['Vocal:Drop the beat', [46]], ['Vocal:Yeah', [48]], ['Vocal:Party people', [56]]],
@@ -396,7 +425,7 @@
         { rev: 0.35, del: 0, sc: true }, { rev: 0.3, del: 0.3, sc: false }, { rev: 0.35, del: 0, sc: false }, { rev: 0.3, del: 0.2, sc: false, robot: 0.7 }] } },
   ];
   // Names from the Italian version, still in saved projects: old -> new.
-  window.RENAMED = { 'Lead:Melodia': 'Lead:Melody', Organo: 'Organ', 'Campane FM': 'FM Bells',
+  window.RENAMED = { 'Lead:Melodia': 'Lead:Melody', 'Synth:House Organ Stabs': 'Synth:Deep Organ Stabs', Organo: 'Organ', 'Campane FM': 'FM Bells',
     'Demo · Riff Italo': 'Demo · Italo Riff', 'Demo · Domanda e risposta': 'Demo · Call and Response', 'Demo · Basso in levare': 'Demo · Offbeat Bass', 'Demo · Tema': 'Demo · Theme' };
 
   // Render a melody { inst, bars, notes: [{ step, len, midi }] } (steps are 16ths) at bpm,

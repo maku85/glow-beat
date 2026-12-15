@@ -17,6 +17,10 @@ declare var module: { exports: any } | undefined; // core.js runs in node too
 declare var SOUNDS: any[];
 declare var INSTRUMENTS: string[];
 declare function addSampled(name: string, notes: Record<string, AudioBuffer>): void;
+declare function setHarmony(key: number, prog: number): void;
+declare var PROGRESSIONS: number[][];
+declare function chordName(degree: number, key: number): string;
+declare function spell(pitchClass: number, key: number): string;
 declare var CHORDS: number[][];
 declare var CHORD_NAMES: string[];
 declare var DEMO_MELODIES: any[];

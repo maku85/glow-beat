@@ -193,7 +193,7 @@ function showStep() {
 
 // Start lesson n on a fresh 140 BPM project; earlier lessons are filled in with their "Show me" answers.
 async function startLesson(n) {
-  if (!localStorage.getItem(BACKUP)) localStorage.setItem(BACKUP, JSON.stringify({ clips: state.clips, bpm: state.bpm, tracks: { fx: state.fx, names: state.names, vol: state.vol, mute: state.mute } }));
+  if (!localStorage.getItem(BACKUP)) localStorage.setItem(BACKUP, JSON.stringify({ clips: state.clips, bpm: state.bpm, tracks: { fx: state.fx, names: state.names, vol: state.vol, mute: state.mute, key: state.key, prog: state.prog } }));
   await ensureDemoMelodies();
   await replaceProject([], 140, { names: DEMO_TRACKS.names, fx: DEMO_TRACKS.fx.map(() => ({ ...FX_OFF })) }); // no effects: lesson 4 adds them
   lesson = { n: 0, step: 0, done: false };

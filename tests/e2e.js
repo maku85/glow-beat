@@ -608,6 +608,67 @@ fs.mkdirSync(OUT, { recursive: true });
   await page.click('#stop');
   assert(al > 0.1, 'acid night silent ' + al); step(`second demo "Acid Night": 128 BPM, 64 bars, no overlaps, plays (level ${al.toFixed(2)})`);
 
+  // --- key and chord progression ---
+  const ready = () => page.waitForFunction(() => !document.body.classList.contains('loading'));
+  const subHz = () => page.evaluate(() => { // zero crossings of Sub Bass (a sine on each bar's root) in its first bar
+    const b = buffers['Bass:Sub Bass'], d = b.getChannelData(0), a = Math.round(b.sampleRate * 0.2), e = Math.round(b.sampleRate * 0.7);
+    let z = 0; for (let i = a + 1; i < e; i++) if (d[i - 1] < 0 && d[i] >= 0) z++;
+    return z / ((e - a) / b.sampleRate);
+  });
+  assert(Math.abs(await subHz() - 110) < 3);
+  await page.selectOption('#key', '3'); await page.waitForFunction(() => state.key === 3); await ready();
+  assert(Math.abs(await subHz() - 130.8) < 3, 'C minor root');
+  await page.selectOption('#prog', '3'); await page.waitForFunction(() => state.prog === 3); await ready();
+  const harm = await page.evaluate(() => [CHORD_NAMES.join(' '), document.querySelector('#prog option').textContent, Math.round(mixer.carrier.frequency.value * 10) / 10]);
+  assert.deepStrictEqual(harm, ['Ab Bb Cm Cm', 'Cm Ab Eb Bb', 65.4]);
+  assert(Math.abs(await subHz() - 103.8) < 3, 'Ab root'); step('key C minor, chords Ab Bb Cm Cm: loops re-rendered on the new roots, robot on C');
+  await page.click('#undo'); await page.waitForFunction(() => state.prog === 0); await ready();
+  await page.click('#redo'); await page.waitForFunction(() => state.prog === 3); await ready(); step('key and chords: undo and redo');
+  await page.reload(); await page.waitForSelector('body:not(.loading)');
+  assert.deepStrictEqual([await page.inputValue('#key'), await page.inputValue('#prog')], ['3', '3']);
+  await page.click('#roll-open');
+  assert.deepStrictEqual([await page.locator('.roll-keys .key').first().textContent(), await page.locator('.roll-head .chord').first().textContent()], ['C6', '1 · Ab']);
+  await page.mouse.click(5, 400); step('kept after reload; the piano roll names notes and chords in C minor');
+
+  // --- project files ---
+  const [pf] = await Promise.all([page.waitForEvent('download'), menu('#save-file')]);
+  const saved = JSON.parse(fs.readFileSync(await pf.path(), 'utf8'));
+  const nSaved = await page.evaluate(() => state.clips.length);
+  assert(pf.suggestedFilename().endsWith('.glowbeat.json') && saved.glowbeat === 1 && saved.key === 3 && saved.prog === 3 && saved.clips.length === nSaved
+    && saved.melodies.map(m => m.id).join() === '7,8', JSON.stringify({ ...saved, clips: saved.clips.length }));
+  step(`save to file: ${nSaved} blocks, key, chords and the 2 melodies used`);
+  saved.title = 'From a file'; saved.melodies[0].name = 'Shared riff'; // a melody this browser does not have
+  saved.clips.push({ sampleId: 'user:1:mine.wav', track: 0, bar: 0 }, { sampleId: 5, track: 0, bar: 1 }, { sampleId: 'Drum:Kick 4/4', track: 99, bar: 0 });
+  const file = path.join(OUT, 'shared.glowbeat.json'); fs.writeFileSync(file, JSON.stringify(saved));
+  const mels0 = await page.evaluate(() => state.melodies.length);
+  dialogs.length = 0;
+  let [fc] = await Promise.all([page.waitForEvent('filechooser'), menu('#open-file')]);
+  await fc.setFiles(file);
+  await page.waitForFunction(() => state.title === 'From a file'); await ready();
+  const opened = await page.evaluate(() => ({ n: state.clips.length, key: state.key, prog: state.prog, mels: state.melodies.length,
+    riff: state.clips.some(c => c.sampleId === 'Mel:' + state.melodies.find(m => m.name === 'Shared riff')?.id) }));
+  assert.deepStrictEqual(opened, { n: nSaved, key: 3, prog: 3, mels: mels0 + 1, riff: true });
+  assert(dialogs.some(m => m.includes('1 blocks use sounds this browser does not have')), dialogs.join());
+  step('open file: a new project; new melody added, the identical one reused; unknown and invalid blocks left out');
+  fs.writeFileSync(path.join(OUT, 'bad.json'), '{"clips": "nope"}');
+  [fc] = await Promise.all([page.waitForEvent('filechooser'), menu('#open-file')]);
+  await fc.setFiles(path.join(OUT, 'bad.json')); await page.waitForTimeout(300);
+  assert(dialogs.some(m => m.includes('is not a Glowbeat project')) && await page.evaluate(() => state.title) === 'From a file'); step('a file that is not a project: refused, nothing changes');
+
+  // --- share link ---
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window._copied = t; } }, configurable: true }));
+  await menu('#share');
+  const link = await (await page.waitForFunction(() => window._copied)).jsonValue();
+  assert(link.startsWith('https://maku85.github.io/glow-beat/#p=') && link.length < 8000, link.slice(0, 80));
+  const pid0 = await page.evaluate(() => state.pid);
+  dialogs.length = 0;
+  await page.goto('about:blank'); await page.goto(APP + link.slice(link.indexOf('#')));
+  await page.waitForFunction(p => state.pid !== p && state.title === 'From a file', pid0); await ready();
+  const shared = await page.evaluate(() => [state.clips.length, state.key, state.prog, state.melodies.length, location.hash]);
+  assert.deepStrictEqual(shared, [nSaved, 3, 3, mels0 + 1, '']);
+  assert(dialogs.some(m => m.startsWith('Open the shared project "From a file"')));
+  step(`share link (${link.length} characters): opened after asking, as a new project; melodies not duplicated`);
+
   assert.deepStrictEqual(errors.filter(e => !/decode|Unable to decode/i.test(e)), []); step('no JS errors in the console');
   await browser.close();
 })().catch(e => { console.error('✗', e.message, e.stack.split('\n').find(l => l.includes('e2e.js'))); process.exit(1); });
