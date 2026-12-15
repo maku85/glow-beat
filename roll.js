@@ -19,16 +19,20 @@ roll.innerHTML = `<div class="roll-box">
     <span class="rzoom" title="Zoom"><button id="r-zoom-out">−</button><button id="r-zoom-in">+</button><button id="r-zoom-fit">Fit</button></span>
     <button id="r-fit" hidden>Fit to chords</button>
     <button id="r-play">▶ Listen</button>
+    <button id="r-midi" title="Play a MIDI keyboard: each note goes at the cursor, keys held together make a chord">🎹 MIDI</button>
+    <span id="r-midi-box" hidden><select id="r-step" title="Length of each note played on the keyboard">
+      <option value="1">1/16</option><option value="2" selected>1/8</option><option value="4">1/4</option><option value="8">1/2</option></select></span>
+    <span id="r-midi-status" class="hint"></span>
     <span class="spacer"></span>
-    <button id="r-save">Save</button>
-    <button id="r-close">Close</button>
+    <span class="rend"><button id="r-save">Save</button><button id="r-close">Close</button></span>
   </div>
   <div class="roll-scroll"><div class="roll-inner">
     <div class="roll-corner"></div><div class="roll-head"></div>
-    <div class="roll-keys"></div><div class="roll-grid"><div class="roll-playhead"></div></div>
+    <div class="roll-keys"></div><div class="roll-grid"><div class="roll-playhead"></div><div class="roll-cursor" hidden></div></div>
   </div></div>
   <p class="hint">Click: add a note · drag right: make it longer · click or right click a note: delete it · space: listen ·
-    <span class="hl-sample">green</span>: notes of that bar's chord, they always sound right · <span class="out-sample">red</span>: out of the scale</p></div>`;
+    <span class="hl-sample">green</span>: notes of that bar's chord, they always sound right · <span class="out-sample">red</span>: out of the scale ·
+    MIDI keyboard: notes go at the orange cursor, ←/→ or a click on a bar moves it</p></div>`;
 document.body.append(roll);
 roll.onpointerdown = e => { if (e.target === roll) closeRoll(); }; // click on the backdrop
 const rq = s => roll.querySelector(s);
@@ -54,6 +58,7 @@ function draw() {
   if (rq('#r-chords').checked) for (let b = 0; b < mel.bars; b++)
     rs.forEach((m, r) => CHORDS[b % 4].some(c => c % 12 === m % 12) && rgrid.append(box('hl', b * 16, 16, r)));
   for (const n of mel.notes) rgrid.append(box('n' + (inScale(n.midi) ? '' : ' out'), n.step, n.len, rs.indexOf(n.midi)));
+  rq('.roll-cursor').style.left = stepAt * CELL + 'px';
   const from = mel.prog ?? 0, fit = rq('#r-fit'); // demo melodies and older ones: written over Am-F-C-G
   fit.hidden = from === state.prog || !mel.notes.length;
   fit.title = `Written over ${PROGRESSIONS[from].map(d => chordName(d, state.key)).join(' ')}: move the notes onto this project's chords. Chord tones stay chord tones.`;
@@ -137,6 +142,7 @@ function openRoll(m) {
   stop(position());
   mel = m ? structuredClone(m) : { id: null, name: `Melody ${state.melodies.length + 1}`, inst: 'Supersaw', bars: 4, notes: [], prog: state.prog };
   saved = JSON.stringify(mel);
+  stepAt = Math.min(mel.bars * 16, Math.max(0, ...mel.notes.map(n => n.step + n.len))); held.clear(); // MIDI input goes on after the last note
   const opt = i => Object.assign(el('option', '', i), { value: i });
   const surge = Object.assign(el('optgroup'), { label: 'Surge XT' });
   surge.append(...INSTRUMENTS.filter(i => window.SAMPLED?.[i]).map(opt));
@@ -184,6 +190,51 @@ rq('#r-scale').onchange = draw;
 rq('#r-chords').onchange = edited;
 rq('#r-play').onclick = () => rollSrc ? rollStop() : rollPlay();
 rq('#r-fit').onclick = fitChords;
+
+// --- MIDI keyboard (Chrome, Edge, Firefox): step entry. A key adds a note at the cursor (and plays it), keys held
+// together make a chord, and when all are released the cursor moves on by the step length. ---
+let stepAt = 0, chordAt = 0; // the cursor, and where the chord being played starts (16ths)
+const held = new Set();
+const stepLen = () => +rq('#r-step').value;
+rq('#r-midi').onclick = async () => {
+  const status = rq('#r-midi-status');
+  ctx.resume(); // MIDI notes are not user gestures: the click unlocks the audio
+  if (!navigator.requestMIDIAccess) { status.textContent = 'MIDI keyboards work in Chrome, Edge and Firefox'; return; }
+  try {
+    const access = await navigator.requestMIDIAccess();
+    const connect = () => {
+      const inputs = [...access.inputs.values()];
+      inputs.forEach(i => { i.onmidimessage = e => e.data && midiMessage(e.data); });
+      status.textContent = inputs.length ? inputs.map(i => i.name).join(', ') : 'No MIDI keyboard found: connect one';
+      rq('#r-midi-box').hidden = rq('.roll-cursor').hidden = !inputs.length;
+    };
+    access.onstatechange = connect;
+    connect();
+  } catch { status.textContent = 'MIDI access was not allowed'; }
+};
+/** @param {ArrayLike<number>} data */
+function midiMessage(data) {
+  const [status, note, velocity] = [data[0], data[1], data[2]];
+  if (roll.hidden || !mel) return;
+  const type = status & 0xf0, end = mel.bars * 16;
+  if (type === 0x90 && velocity > 0) {
+    let m = note - state.key; // notes are kept in A minor: this one sounds as played
+    while (m > HIGH) m -= 12;
+    while (m < LOW) m += 12;
+    playNote(ctx, master, mel.inst, m, 0.4);
+    if (stepAt >= end) return;
+    if (!held.size) chordAt = stepAt;
+    held.add(note);
+    const n = { midi: m, step: chordAt, len: Math.min(stepLen(), end - chordAt) };
+    mel.notes = mel.notes.filter(o => o.midi !== m || o.step + o.len <= n.step || o.step >= n.step + n.len).concat(n); // same pitch can't overlap
+    edited();
+  } else if ((type === 0x80 || type === 0x90) && held.delete(note) && !held.size) {
+    stepAt = Math.min(end, chordAt + stepLen());
+    draw();
+  }
+}
+const moveCursor = step => { stepAt = Math.max(0, Math.min(mel.bars * 16, step)); held.clear(); draw(); };
+rq('.roll-head').onclick = e => moveCursor(Math.floor((e.clientX - rgrid.getBoundingClientRect().left) / (16 * CELL)) * 16);
 rq('#r-save').onclick = saveRoll;
 rq('#r-close').onclick = () => closeRoll();
 $('#roll-open').onclick = () => openRoll();
@@ -192,5 +243,6 @@ const mainKeys = /** @type {(e: KeyboardEvent) => void} */ (document.onkeydown);
 document.onkeydown = (/** @type {KeyboardEvent & { target: HTMLElement }} */ e) => {
   if (roll.hidden) return mainKeys(e);
   if (e.code === 'Escape') closeRoll();
+  if (['ArrowLeft', 'ArrowRight'].includes(e.code) && !['INPUT', 'SELECT'].includes(e.target.tagName)) { e.preventDefault(); moveCursor(stepAt + (e.code === 'ArrowLeft' ? -1 : 1) * stepLen()); }
   if (e.code === 'Space' && !['INPUT', 'SELECT'].includes(e.target.tagName)) { e.preventDefault(); rollSrc ? rollStop() : rollPlay(); }
 };

@@ -648,6 +648,24 @@ fs.mkdirSync(OUT, { recursive: true });
   assert.deepStrictEqual(await page.evaluate(() => [mel.notes[0].midi, mel.prog, mel.notes.every(n => n.midi >= 45 && n.midi <= 81)]), [65, 3, true]);
   assert(await page.isHidden('#r-fit'));
   await page.click('#r-close'); step('Fit to chords: a melody written over Am-F-C-G moved onto Ab Bb Cm Cm (A becomes F over the F chord)');
+  // MIDI keyboard, step entry: the messages a device sends (no real device here); the project is in C minor
+  await page.click('#roll-open');
+  await page.evaluate(() => {
+    rq('#r-midi-box').hidden = rq('.roll-cursor').hidden = false; // as with a keyboard connected
+    for (const d of [[0x90, 63, 100], [0x90, 67, 90], [0x80, 63, 0], [0x90, 67, 0], [0x90, 70, 80], [0x80, 70, 0], [0x90, 100, 80], [0x80, 100, 0]]) midiMessage(d);
+  });
+  const midi = await page.evaluate(() => [mel.notes.map(n => [n.midi, n.step, n.len]).sort((a, b) => a[1] - b[1] || a[0] - b[0]), stepAt, noteName(60)]);
+  assert.deepStrictEqual(midi, [[[60, 0, 2], [64, 0, 2], [67, 2, 2], [73, 4, 2]], 6, 'Eb4']);
+  step('MIDI keyboard: Eb+G held together = a chord, then Bb, a too-high E moved down into range; each 1/8, the cursor follows');
+  await page.keyboard.press('ArrowLeft');
+  assert.strictEqual(await page.evaluate(() => stepAt), 4);
+  await page.locator('.roll-head .chord').nth(2).click();
+  assert.strictEqual(await page.evaluate(() => stepAt), 32);
+  if (process.env.B === 'webkit') { // Safari has no Web MIDI: the button explains instead
+    await page.click('#r-midi');
+    assert((await page.textContent('#r-midi-status')).includes('Chrome, Edge and Firefox'));
+  }
+  await page.click('#r-close'); step('cursor: ← moves back one step, a click on bar 3 jumps there');
 
   // --- project files ---
   const [pf] = await Promise.all([page.waitForEvent('download'), menu('#save-file')]);

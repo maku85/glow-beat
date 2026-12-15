@@ -158,9 +158,12 @@ main { flex: 1; display: flex; min-height: 0; }
   background: var(--bg); border: 1px solid rgba(255, 45, 149, .5);
   box-shadow: 0 0 0 1px rgba(0, 229, 255, .15), 0 20px 60px rgba(0, 0, 0, .7), 0 0 40px rgba(255, 45, 149, .15); }
 .roll[hidden] { display: none; }
-.roll-bar { display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 2px solid var(--neon-3); }
-.roll-bar label { display: flex; gap: 4px; align-items: center; color: var(--muted); }
+.roll-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 2px solid var(--neon-3); }
+.roll-bar label { display: flex; gap: 4px; align-items: center; color: var(--muted); white-space: nowrap; }
+.roll-bar button { white-space: nowrap; }
+#r-midi-status { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rzoom { display: flex; gap: 3px; }
+.rend { display: flex; gap: 10px; margin-left: auto; } /* Save and Close stay together, on the right */
 .rzoom button { padding: 4px 9px; }
 .roll-scroll { flex: 0 1 auto; min-height: 0; overflow: auto; }
 .roll-inner { display: grid; grid-template-columns: 60px max-content; }
@@ -290,3 +293,6 @@ body.lib-closed #lib-toggle { width: 24px; letter-spacing: 2px; writing-mode: ve
 .curvebar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 25; display: flex; gap: 10px; align-items: center;
   padding: 8px 12px; border-radius: 10px; background: var(--panel); border: 1px solid #ffb020; box-shadow: 0 8px 30px rgba(0, 0, 0, .6); font-size: 13px; }
 .curvebar[hidden] { display: none; }
+.roll-cursor { position: absolute; top: 0; bottom: 0; width: 2px; z-index: 2; pointer-events: none; background: #ffb020; box-shadow: 0 0 8px #ffb020; }
+.roll-cursor[hidden] { display: none; }
+.roll-head .chord { cursor: pointer; }
