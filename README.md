@@ -14,6 +14,7 @@ No build and no install: it is plain HTML, CSS and JavaScript on the Web Audio A
 - **Key and chords:** each project picks a minor key and one of 4 chord progressions. Every built-in loop follows them, so the sounds always fit together; melodies follow the key, and "Fit to chords" in the piano roll moves one onto new chords.
 - **Mixer:** per-track volume, mute and solo, reverb, delay, sidechain, a robot voice effect and a low-pass filter whose curve you draw over the track (the classic build-up sweep).
 - **Demos:** two songs to explore: *Uplift* (trance, 140 BPM) and *Acid Night* (acid house, 128 BPM).
+- **Song generator:** Projects → Generate song makes a random 48- or 64-bar track in trance, house or acid style: intro, build-ups, drops, breaks and sometimes an outro, with risers, snare rolls, drum fills, filter sweeps and vocal shouts placed by the same rules the lessons teach. It may also write a hook, a bass line, chords, an arpeggio or a break theme on the song's chords; they join your melodies, editable in the piano roll, and go away with the song when you delete it (unless you saved them in the piano roll).
 - **Lessons:** a guided course that builds a track step by step.
 - **Projects:** several projects saved in the browser. A project can also be saved to a file or shared as a link (it opens as a new project), and the song can be exported as WAV. Imported sounds stay in your browser.
 

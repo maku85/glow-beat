@@ -853,7 +853,14 @@ const storeProjects = p => localStorage.setItem(PROJECTS, JSON.stringify(p));
 const markTitle = () => { $('#project-menu > summary').textContent = state.title + ' ▾'; };
 
 // Park the open project, then open `next`. The parked copy is written first, so a full storage changes nothing.
+// One at a time: a second one started meanwhile (a double click) is ignored, as it would leave undo switched off.
+let opening = false;
 async function openProject(next) {
+  if (opening) return;
+  opening = true;
+  try { await switchProject(next); } finally { opening = false; }
+}
+async function switchProject(next) {
   const p = storedProjects();
   p[state.pid] = { ...JSON.parse(snapshot()), title: state.title, saved: Date.now() };
   storeProjects(p);
@@ -869,10 +876,33 @@ function newProject() {
   const pid = freshId();
   return openProject({ pid, title: `Project ${pid}`, clips: [], bpm: state.bpm, ...blankTracks() });
 }
-async function loadDemo({ title, bpm, song, tracks }) {
-  await ensureDemoMelodies();
-  const clips = song.flatMap((parts, track) => parts.flatMap(([sampleId, bars]) => bars.map(bar => ({ sampleId, track, bar }))));
-  await openProject({ pid: freshId(), title, clips, bpm, ...tracks });
+// melodies: written for this song (generate.js), with ids of their own; they join the shared ones under new ids.
+async function loadDemo({ title, bpm, song, tracks, melodies = [] }) {
+  if (opening) return;
+  opening = true;
+  try {
+    await ensureDemoMelodies();
+    const ids = {}, added = melodies.map(m => {
+      const id = Math.max(0, ...state.melodies.map(x => x.id)) + 1;
+      ids['Mel:' + m.id] = 'Mel:' + id;
+      state.melodies.push({ ...m, id });
+      return state.melodies.at(-1);
+    });
+    await renderMelodies(added);
+    const clips = song.flatMap((parts, track) => parts.flatMap(([id, bars]) => bars.map(bar => ({ sampleId: ids[id] ?? id, track, bar }))));
+    await switchProject({ pid: freshId(), title, clips, bpm, ...tracks });
+  } finally { opening = false; }
+}
+
+// Melodies the generator wrote for a song (gen) go with it, once no project and no undo step uses them.
+// One saved in the piano roll is the user's and stays (roll.js).
+function pruneWritten() {
+  const used = new Set([state.clips, ...Object.values(storedProjects()).map(p => p.clips)].flat().map(c => c.sampleId));
+  const gone = state.melodies.filter(m => m.gen && !used.has('Mel:' + m.id) && !undoHist.list.some(u => u.includes(`"Mel:${m.id}"`)));
+  if (!gone.length) return;
+  for (const m of gone) { delete byId['Mel:' + m.id]; delete buffers['Mel:' + m.id]; }
+  state.melodies = state.melodies.filter(m => !gone.includes(m));
+  renderLibrary(); save();
 }
 
 // --- project files and share links: the project with the melodies it uses. Imported sounds stay in this browser. ---
@@ -969,6 +999,8 @@ window.addEventListener('hashchange', openFromHash);
 const projectsPanel = el('aside', 'lesson settings projects');
 projectsPanel.hidden = true;
 document.body.append(projectsPanel);
+const genStyle = Object.assign(el('select', '', ''), { id: 'gen-style', ariaLabel: 'Style' });
+genStyle.append(...GENERATOR_STYLES.map(n => Object.assign(el('option', '', n), { value: n })));
 function renderProjects() {
   const p = storedProjects();
   const row = (pid, title, info, actions) => {
@@ -984,7 +1016,7 @@ function renderProjects() {
   const info = (d, when) => `${d.bpm} BPM · ${d.clips.length} blocks` + (when ? ' · ' + new Date(when).toLocaleDateString() : '');
   const others = Object.entries(p).sort(([, a], [, b]) => b.saved - a.saved).map(([id, d]) => row(+id, d.title, info(d, d.saved), [
     button('Open', '', () => openProject({ ...d, pid: +id })),
-    button('Delete', '', () => { if (!confirm(`Delete "${d.title}"? This cannot be undone.`)) return; const q = storedProjects(); delete q[id]; storeProjects(q); renderProjects(); }),
+    button('Delete', '', () => { if (!confirm(`Delete "${d.title}"? This cannot be undone.`)) return; const q = storedProjects(); delete q[id]; storeProjects(q); pruneWritten(); renderProjects(); }),
   ]));
   const lessonOn = !!localStorage.getItem(BACKUP); // lessons.js: exiting restores over the open project
   projectsPanel.replaceChildren(el('h2', '', 'Projects'),
@@ -995,6 +1027,9 @@ function renderProjects() {
       Object.assign(button('+ New project', '', newProject), { id: 'new' }),
       el('p', 'hint', 'Demo songs: complete 64-bar tracks, each opens as a new project.'),
       ...DEMOS.map((d, i) => Object.assign(button(d.title, '', () => loadDemo(d)), { id: 'demo-' + i })),
+      el('p', 'hint', 'Or a new song made at random, following the rules of the lessons. Every click gives a different one.'),
+      genStyle,
+      Object.assign(button('Generate song', '', () => loadDemo(generateSong(Math.floor(Math.random() * 1e6), genStyle.value, id => byId[id]?.bars))), { id: 'generate' }),
     ]),
     button('Close', '', () => { projectsPanel.hidden = true; }));
 }

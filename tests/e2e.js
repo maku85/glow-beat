@@ -620,6 +620,69 @@ fs.mkdirSync(OUT, { recursive: true });
   await page.click('#stop');
   assert(al > 0.1, 'acid night silent ' + al); step(`second demo "Acid Night": 128 BPM, 64 bars, no overlaps, plays (level ${al.toFixed(2)})`);
 
+  // --- song generator ---
+  assert(await page.evaluate(() => GENERATOR_STYLES.every(s => [1, 2, 3].every(n =>
+    JSON.stringify(generateSong(n, s, id => byId[id]?.bars)) === JSON.stringify(generateSong(n, s, id => byId[id]?.bars))))), 'same seed, same song');
+  const written = await page.evaluate(() => { // 120 songs: every written note in range, in the key, a chord tone on each downbeat
+    const OFFS = [0, 2, 3, 5, 7, 8, 10], bad = [], parts = new Set(), ends = new Set();
+    let fills = 0;
+    for (const style of GENERATOR_STYLES) for (let n = 1; n <= 40; n++) {
+      const g = generateSong(n, style, id => byId[id]?.bars);
+      ends.add(Math.max(...g.song.flat().flatMap(([id, bars]) => bars.map(b => b + (id.startsWith('Mel:') ? 4 : byId[id].bars)))));
+      fills += +g.song[1].some(([id]) => /Tom Fill/.test(id));
+      for (const m of g.melodies) {
+        parts.add(m.name.split(' · ')[1]);
+        const used = g.song.flat().some(([id]) => id === 'Mel:' + m.id);
+        const chord = b => [0, 2, 4].map(i => (9 + OFFS[(PROGRESSIONS[g.tracks.prog][b] + i) % 7]) % 12);
+        const wrong = m.notes.filter(x => x.step < 0 || x.len < 1 || x.step + x.len > 64 || !OFFS.includes(((x.midi - 9) % 12 + 12) % 12) || x.step % 16 === 0 && !chord(x.step >> 4).includes(x.midi % 12));
+        const overlap = m.notes.some((x, i) => m.notes.some((y, j) => i !== j && x.midi === y.midi && y.step < x.step + x.len && x.step < y.step + y.len)); // chords: several pitches at once
+        if (wrong.length || overlap || !used || !INSTRUMENTS.includes(m.inst)) bad.push({ style, n, name: m.name, inst: m.inst, wrong, overlap, used });
+      }
+    }
+    return { bad: bad.slice(0, 3), parts: [...parts].sort(), ends: [...ends].sort(), fills };
+  });
+  assert(!written.bad.length && written.parts.join() === 'Arp,Bass,Chords,Hook,Theme' && written.ends.join() === '48,64' && written.fills > 60, JSON.stringify(written));
+  step(`over 120 songs: 48 and 64 bars, drum fills in ${written.fills}; written hook, bass, theme, chords and arp in the key, chord tones on the downbeats, all used`);
+  const withMel = await page.evaluate(async () => {
+    let n = 1; while (generateSong(n, 'Trance', id => byId[id]?.bars).melodies.length < 4) n++;
+    const before = state.melodies.length;
+    await loadDemo(generateSong(n, 'Trance', id => byId[id]?.bars));
+    const mels = state.clips.filter(c => c.sampleId.startsWith('Mel:') && byId[c.sampleId].name.startsWith('Trance #'));
+    return { added: state.melodies.length - before, ids: new Set(mels.map(c => c.sampleId)).size, rendered: mels.every(c => buffers[c.sampleId]?.length > 0), title: state.title };
+  });
+  assert(withMel.added >= 4 && withMel.ids === withMel.added && withMel.rendered, JSON.stringify(withMel));
+  step(`"${withMel.title}": its ${withMel.added} written melodies join the library under new ids and are placed in the song`);
+  await menu('#projects-open'); await page.click('#new');
+  await page.waitForFunction(() => !state.clips.length && !document.body.classList.contains('loading'));
+  await page.evaluate(t => [...document.querySelectorAll('.projects .pack')].find(p => p.querySelector('input').value === t) // the name is an input
+    .querySelector('button:last-of-type').click(), withMel.title);
+  assert.deepStrictEqual(await page.evaluate(t => [state.melodies.filter(m => m.name.startsWith(t)).length, Object.values(byId).filter(s => s.name.startsWith(t)).length], withMel.title), [0, 0]);
+  step('deleting the generated project removes its written melodies, no longer used anywhere');
+  for (const style of ['Trance', 'House', 'Acid']) {
+    const was = await page.textContent('#project-menu > summary');
+    await menu('#projects-open'); await page.selectOption('#gen-style', style); await page.click('#generate');
+    await page.waitForFunction(([s, was]) => { const t = document.querySelector('#project-menu > summary').textContent; return t !== was && t.startsWith(s + ' #'); }, [style, was]); // set last by openProject
+    const gen = await page.evaluate(() => {
+      const on = bar => new Set(state.clips.filter(c => c.bar <= bar && bar < c.bar + lenOf(c)).map(c => c.track)).size;
+      const drums = bar => state.clips.some(c => c.track < 2 && c.bar <= bar && bar < c.bar + lenOf(c));
+      return { end: Core.songBars(state.clips, lenOf), missing: state.clips.filter(c => !buffers[c.sampleId]).map(c => c.sampleId),
+        overlaps: state.clips.filter(c => Core.overlapping(state.clips, c, lenOf).length).map(c => c.sampleId + '@' + c.bar),
+        intro: on(1), drop: Math.max(...Array.from({ length: 64 }, (_, b) => on(b))), breakNoDrums: Array.from({ length: 56 }, (_, i) => 8 + i).some(b => !drums(b) && on(b)) };
+    });
+    assert([48, 64].includes(gen.end) && !gen.missing.length && !gen.overlaps.length && gen.intro < gen.drop && gen.drop >= 6 && gen.breakNoDrums, style + ' ' + JSON.stringify(gen));
+  }
+  const was = await page.textContent('#project-menu > summary');
+  await menu('#projects-open');
+  await page.evaluate(() => { const b = document.querySelector('#generate'); b.click(); b.click(); });
+  await page.waitForFunction(was => document.querySelector('#project-menu > summary').textContent !== was && !document.body.classList.contains('loading'), was);
+  assert.deepStrictEqual(await page.evaluate(() => [undoHist.restoring, opening]), [false, false]); step('double click on Generate: one song, undo still works');
+  await page.evaluate(() => play(state.clips.find(c => c.track === 4).bar)); await page.waitForTimeout(800); // the lead: in the drops
+  let gl = 0; for (let i = 0; i < 10; i++) { gl = Math.max(gl, await level()); await page.waitForTimeout(50); }
+  await page.click('#stop');
+  assert(gl > 0.1, 'generated song silent ' + gl); step(`generated songs (trance, house, acid): 48 or 64 bars, no overlaps, nothing missing, sparse intro, full drop, break without drums; same seed same song; plays (level ${gl.toFixed(2)})`);
+  await menu('#projects-open'); await page.click('#demo-1'); // the tests below start from Acid Night, in A minor
+  await page.waitForFunction(() => document.querySelector('#project-menu > summary').textContent.includes('Acid Night') && !document.body.classList.contains('loading'));
+
   // --- key and chord progression ---
   const ready = () => page.waitForFunction(() => !document.body.classList.contains('loading'));
   const subHz = () => page.evaluate(() => { // zero crossings of Sub Bass (a sine on each bar's root) in its first bar

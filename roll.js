@@ -162,6 +162,7 @@ function closeRoll(force) {
 async function saveRoll() {
   if (!mel.notes.length) return alert('Add at least one note.');
   mel.name = rq('#r-name').value.trim() || 'Melody';
+  delete mel.gen; // edited: the user's now, no longer removed with its generated song (pruneWritten)
   const i = state.melodies.findIndex(x => x.id === mel.id);
   if (i < 0) { mel.id = Date.now(); state.melodies.push(mel); } else state.melodies[i] = mel;
   await renderMelodies([mel]);
