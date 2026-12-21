@@ -30,6 +30,7 @@ On the website the app can be installed (the browser's install button, or "Add t
 npm install
 npm run typecheck    # tsc over the JS (types/globals.d.ts)
 npm test             # unit tests (core.js)
+npm run e2e:g08      # toolbar SVGs and layout at 1280x720 / 125% zoom
 npm run e2e:g07      # piano-roll harmony, grayscale correction and sticky note names
 npm run e2e:g04      # track states, keyboard controls and grayscale styles
 npm run e2e:g03      # drag preview, overlap warnings, placement and cancellation

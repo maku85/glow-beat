@@ -20,7 +20,7 @@ roll.innerHTML = `<div class="roll-box">
     <span class="rzoom" title="Zoom"><button id="r-zoom-out">−</button><button id="r-zoom-in">+</button><button id="r-zoom-fit">Fit</button></span>
     <button id="r-fit" hidden>Fit to chords</button>
     <button id="r-play">▶ Listen</button>
-    <button id="r-midi" title="Play a MIDI keyboard: each note goes at the cursor, keys held together make a chord">🎹 MIDI</button>
+    <button id="r-midi" title="Play a MIDI keyboard: each note goes at the cursor, keys held together make a chord"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v10h2V4m6 0v10h2V4M9 14v6m6-6v6"/></svg><span>MIDI</span></button>
     <span id="r-midi-box" hidden><select id="r-step" title="Length of each note played on the keyboard">
       <option value="1">1/16</option><option value="2" selected>1/8</option><option value="4">1/4</option><option value="8">1/2</option></select></span>
     <span id="r-midi-status" class="hint"></span>

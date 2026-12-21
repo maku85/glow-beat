@@ -29,12 +29,12 @@
     </div>
     <span class="spacer"></span>
     <div class="seg">
-      <button id="undo" title="Undo (⌘Z / Ctrl+Z)" disabled>↶</button>
-      <button id="redo" title="Redo (⇧⌘Z / Ctrl+Y)" disabled>↷</button>
+      <button id="undo" title="Undo (⌘Z / Ctrl+Z)" aria-label="Undo" disabled><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 10h10a6 6 0 0 1 0 12M4 10l5-5m-5 5 5 5" transform="translate(0 -2)"/></svg></button>
+      <button id="redo" title="Redo (⇧⌘Z / Ctrl+Y)" aria-label="Redo" disabled><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 10H10a6 6 0 0 0 0 12m10-12-5-5m5 5-5 5" transform="translate(0 -2)"/></svg></button>
     </div>
     <span class="sep"></span>
-    <button id="lessons-open" class="tool">🎓 Lessons</button>
-    <button id="roll-open" class="tool">🎹 Piano roll</button>
+    <button id="lessons-open" class="tool"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15"/></svg><span>Lessons</span></button>
+    <button id="roll-open" class="tool"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v10h2V4m6 0v10h2V4M9 14v6m6-6v6"/></svg><span>Piano roll</span></button>
     <span class="sep"></span>
     <details class="menu" id="project-menu">
       <summary>Project ▾</summary>
@@ -46,7 +46,7 @@
         <button id="export">Export WAV</button>
       </div>
     </details>
-    <button id="settings-open" title="Settings">⚙</button>
+    <button id="settings-open" title="Settings"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 3-1 3-3 1-2 3 2 2-1 3 2 3 3-1 2 3h3l1-3 3-1 2-3-2-2 1-3-2-3-3 1-2-3Z"/><circle cx="11.5" cy="11.5" r="3"/></svg><span>Settings</span></button>
   </header>
   <section id="deck">
     <div class="transport">
