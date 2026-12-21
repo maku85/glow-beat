@@ -443,20 +443,52 @@ const addHead = el('div', 'head add-head'), addLane = el('div', 'lane add-lane')
 const addBtn = Object.assign(el('button', 'add-track', '+ Add track'), { onclick: () => addTrack() });
 addHead.append(addBtn);
 
+// Selection is a listening/editing aid and stays out of project snapshots.
+let selectedTrack = -1;
+function selectTrack(t) { selectedTrack = t; markTrackStates(); }
+function markTrackStates() {
+  const heads = grid.querySelectorAll('.head.track-row');
+  heads.forEach((node, t) => {
+    const head = /** @type {HTMLElement} */ (node), lane = lanes[t];
+    const f = state.fx[t], effects = !!(f.rev || f.del || f.sc || f.robot || f.cut.length);
+    const selected = selectedTrack === t, editing = curveTrack === t;
+    const status = [selected ? 'Selected' : '', state.mute[t] ? 'Muted' : '', soloed.has(t) ? 'Solo' : '', soloed.size && !soloed.has(t) ? 'Excluded by solo' : '', effects ? 'Effects active' : 'Effects off', editing ? 'Editing filter' : ''].filter(Boolean).join(' · ');
+    for (const row of [head, lane]) {
+      row.classList.toggle('track-selected', selected);
+      row.classList.toggle('track-muted', !!state.mute[t]);
+      row.classList.toggle('track-editing', editing);
+      row.classList.toggle('track-excluded', !!soloed.size && !soloed.has(t));
+      row.setAttribute('aria-label', `${state.names[t]} · ${status}`);
+    }
+    head.title = `${state.names[t]} · ${status}`;
+    head.querySelector('.track-marker').textContent = `${selected ? '▸' : ''}${editing ? '✎' : ''}`;
+    head.querySelector('.track-description').textContent = status;
+    const mute = head.querySelector('.mute'), solo = head.querySelector('.solo'), fx = head.querySelector('.fxbtn');
+    mute.setAttribute('aria-pressed', String(!!state.mute[t]));
+    mute.setAttribute('aria-label', `Mute ${state.names[t]}`);
+    solo.setAttribute('aria-pressed', String(soloed.has(t)));
+    solo.setAttribute('aria-label', `Solo ${state.names[t]}`);
+    fx.classList.toggle('on', effects);
+    fx.setAttribute('aria-label', `Effects for ${state.names[t]}, ${effects ? 'active' : 'off'}`);
+    head.querySelector('.tname').setAttribute('aria-label', `Track name, ${state.names[t]}`);
+  });
+}
 function renderTracks() {
   grid.querySelectorAll('.track-row, .add-head, .add-lane').forEach(n => n.remove());
   lanes = []; fxBtns = [];
   state.names.forEach((name, t) => {
     const nameIn = Object.assign(el('input', 'tname'), { value: name, title: 'Track name', maxLength: 20 });
-    nameIn.onchange = () => { state.names[t] = nameIn.value.trim() || `Track ${t + 1}`; nameIn.value = state.names[t]; save(); };
+    nameIn.onchange = () => { state.names[t] = nameIn.value.trim() || `Track ${t + 1}`; nameIn.value = state.names[t]; markTrackStates(); save(); };
     const vol = Object.assign(el('input'), { type: 'range', min: 0, max: 1, step: 0.01, value: state.vol[t], title: 'Volume' });
     vol.oninput = () => { state.vol[t] = +vol.value; applyGain(t); save(); };
-    const mute = button('M', 'Mute', () => { state.mute[t] = !state.mute[t]; mute.classList.toggle('muted', state.mute[t]); applyGain(t); save(); });
+    const mute = button('M', 'Mute', () => { state.mute[t] = !state.mute[t]; mute.classList.toggle('muted', state.mute[t]); applyGain(t); markTrackStates(); save(); });
+    mute.className = 'mute';
     mute.classList.toggle('muted', !!state.mute[t]);
     const solo = button('S', 'Solo: hear only this track (S on several tracks to hear them together)', () => {
       soloed.has(t) ? soloed.delete(t) : soloed.add(t);
       solo.classList.toggle('on', soloed.has(t));
       state.fx.forEach((_, i) => applyGain(i));
+      markTrackStates();
     });
     solo.className = soloed.has(t) ? 'solo on' : 'solo';
     const fxb = button('FX', 'Effects: reverb, delay, sidechain', () => openFx(t, fxb));
@@ -464,13 +496,22 @@ function renderTracks() {
     fxBtns.push(fxb);
     // two rows keep the column narrow: name (and ×) on top, controls below
     const top = el('div', 'hrow'), controls = el('div', 'hrow');
-    top.append(nameIn);
+    const marker = el('span', 'track-marker'); marker.setAttribute('aria-hidden', 'true');
+    const description = el('span', 'track-description'); description.id = `track-description-${t}`;
+    top.append(marker, nameIn, description);
+    for (const control of [nameIn, vol, mute, solo, fxb]) control.setAttribute('aria-describedby', description.id);
     if (state.names.length > MIN_TRACKS) top.append(Object.assign(button('×', 'Delete track', () => removeTrack(t)), { className: 'deltrack' }));
     controls.append(vol, mute, solo, fxb);
     const head = el('div', 'head track-row');
     head.append(top, controls);
+    head.setAttribute('role', 'group');
+    head.onpointerdown = () => selectTrack(t);
+    head.addEventListener('focusin', () => selectTrack(t));
 
     const lane = el('div', 'lane track-row');
+    lane.setAttribute('role', 'group');
+    lane.onpointerdown = () => selectTrack(t);
+    lane.addEventListener('focusin', () => selectTrack(t));
     lane.ondragover = e => { e.preventDefault(); if (dragging) { e.dataTransfer.dropEffect = dragging.clipId ? 'move' : 'copy'; showDropPreview(t, barAt(e, lane) - dragging.grab); } };
     lane.ondragleave = e => { if (!e.relatedTarget || !lane.contains(/** @type {Node} */ (e.relatedTarget))) clearDropPreview(); };
     lane.ondrop = e => { e.preventDefault(); clearDropPreview(); if (dragging) place(t, barAt(e, lane) - dragging.grab); dragging = null; };
@@ -488,6 +529,7 @@ function renderTracks() {
 // Replace all track settings at once (demo song, lessons, undo); missing fields get defaults. Callers re-render the clips.
 function setTracks({ fx, names = [], vol = [], mute = [] }) {
   soloed.clear();
+  selectedTrack = -1;
   state.fx = fx.map(f => ({ ...FX_OFF, ...f }));
   state.names = fx.map((_, i) => names[i] ?? `Track ${i + 1}`);
   state.vol = fx.map((_, i) => vol[i] ?? 0.8);
@@ -509,6 +551,7 @@ function removeTrack(t) {
   state.clips = state.clips.filter(c => c.track !== t).map(c => c.track > t ? { ...c, track: c.track - 1 } : c);
   for (const a of [state.fx, state.vol, state.mute, state.names]) a.splice(t, 1);
   soloed.clear(); // indices shift
+  selectedTrack = selectedTrack === t ? -1 : selectedTrack > t ? selectedTrack - 1 : selectedTrack;
   fxPanel.hidden = true;
   buildTracks(mixer); renderTracks(); changed();
 }
@@ -527,9 +570,15 @@ function popup(cls) {
 const showPanel = (p, left, top) => { Object.assign(p.style, { left: left + 'px', top: top + 'px' }); p.hidden = false; };
 
 const fxPanel = popup('');
-function markFx() { fxBtns.forEach((b, i) => b.classList.toggle('on', !!(state.fx[i].rev || state.fx[i].del || state.fx[i].sc || state.fx[i].robot || state.fx[i].cut.length))); }
+fxPanel.setAttribute('role', 'dialog');
+fxPanel.onkeydown = e => {
+  if (e.key === 'Escape') { e.stopPropagation(); fxPanel.hidden = true; fxBtns[selectedTrack]?.focus(); }
+};
+function markFx() { markTrackStates(); }
 function openFx(t, btn) {
+  selectTrack(t);
   const f = state.fx[t], r = btn.getBoundingClientRect();
+  fxPanel.setAttribute('aria-label', `Effects for ${state.names[t]}`);
   const slider = (label, key, title) => {
     const i = Object.assign(el('input'), { type: 'range', min: 0, max: 1, step: 0.01, value: f[key] });
     i.oninput = () => { f[key] = +i.value; applyGain(t); markFx(); save(); };
@@ -547,6 +596,7 @@ function openFx(t, btn) {
     el('p', 'hint', 'Sidechain: the volume dips on every kick and swells back, the "breathing" of dance music. Use it on bass and chords.'),
     curve, el('p', 'hint', 'Filter: muffled when the curve is low, bright when high. Open it slowly in a build-up, close it in the break.'));
   showPanel(fxPanel, r.right + 8, Math.min(r.top, innerHeight - 220));
+  fxPanel.querySelector('input').focus();
 }
 // --- filter curve: edited on one track at a time, drawn over its lane; the other tracks show theirs faintly ---
 let curveTrack = -1;
@@ -555,16 +605,19 @@ curveBar.hidden = true;
 document.body.append(curveBar);
 function editCurve(t) {
   curveTrack = t;
+  selectedTrack = t;
   curveBar.replaceChildren(el('span', '', `Filter curve · ${state.names[t]}: click to add a point, drag to move it, right click to delete it`),
     button('Clear', 'Remove the curve: the filter stays open', () => setCut(t, [])),
     Object.assign(button('Done', '', endCurve), { id: 'curve-done' }));
   curveBar.hidden = false;
   renderCurves();
+  $('#curve-done').focus();
 }
-function endCurve() { curveTrack = -1; curveBar.hidden = true; renderCurves(); }
+function endCurve() { const t = curveTrack; curveTrack = -1; curveBar.hidden = true; renderCurves(); fxBtns[t]?.focus(); }
 function setCut(t, pts) { state.fx[t] = { ...state.fx[t], cut: pts }; markFx(); renderCurves(); changed(); }
 function renderCurves() {
   if (curveTrack >= lanes.length) { curveTrack = -1; curveBar.hidden = true; }
+  markTrackStates();
   lanes.forEach((lane, t) => {
     lane.querySelector('.curve')?.remove();
     const pts = state.fx[t].cut, editing = t === curveTrack;
@@ -837,7 +890,7 @@ projectMenu.querySelector('div').addEventListener('click', () => { projectMenu.o
 document.addEventListener('pointerdown', e => { if (!projectMenu.contains(/** @type {Node} */ (e.target))) projectMenu.open = false; });
 document.onkeydown = (/** @type {KeyboardEvent & { target: HTMLInputElement }} */ e) => {
   const typing = e.target.tagName === 'INPUT' && e.target.type === 'text'; // track names keep the browser's own undo
-  if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') { e.preventDefault(); togglePlay(); }
+  if (e.code === 'Space' && !['INPUT', 'SELECT', 'BUTTON', 'TEXTAREA'].includes(e.target.tagName) && !e.target.isContentEditable) { e.preventDefault(); togglePlay(); }
   else if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ' && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if (e.ctrlKey && e.code === 'KeyY' && !typing) { e.preventDefault(); redo(); }
 };
