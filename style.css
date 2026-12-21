@@ -318,3 +318,10 @@ body.lib-closed #lib-toggle { width: 24px; letter-spacing: 2px; writing-mode: ve
 .loopband .loop-close { right: 9px; z-index: 1; }
 .loopband.compact .loop-close { left: calc(100% + 8px); right: auto; }
 .loop-handle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.drop-preview { position: absolute; top: 4px; bottom: 4px; z-index: 4; padding: 4px 7px; border: 2px dashed #fff; border-radius: 6px;
+  background: linear-gradient(135deg, var(--c1), var(--c2)); opacity: .65; color: #fff; font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.clip.drop-replaced::after { content: ""; position: absolute; inset: 0; border: 2px dashed #ffdc80; border-radius: inherit;
+  background: repeating-linear-gradient(135deg, #1a102399 0 6px, #ffdc8066 6px 10px); pointer-events: none; }
+.drop-status { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 50; max-width: calc(100vw - 24px);
+  padding: 9px 14px; border: 1px solid #ffdc80; border-radius: 8px; background: #101222; color: #fff; font-size: 13px; pointer-events: none; }

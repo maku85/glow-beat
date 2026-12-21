@@ -8,6 +8,7 @@
     "e2e": "node tests/e2e.js",
     "e2e:g01": "node tests/g01.js",
     "e2e:g02": "node tests/g02.js",
+    "e2e:g03": "node tests/g03.js",
     "e2e:webkit": "B=webkit node tests/e2e.js",
     "e2e:base": "node tests/base.js && B=webkit node tests/base.js",
     "typecheck": "tsc -p jsconfig.json"

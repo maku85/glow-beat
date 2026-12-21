@@ -30,6 +30,7 @@ On the website the app can be installed (the browser's install button, or "Add t
 npm install
 npm run typecheck    # tsc over the JS (types/globals.d.ts)
 npm test             # unit tests (core.js)
+npm run e2e:g03      # drag preview, overlap warnings, placement and cancellation
 npm run e2e:g02      # ruler, loop handles and grid alignment
 npm run e2e:g01      # clip details: hover, focus, touch and labels while scrolling
 npm run e2e          # end-to-end in Chrome; e2e:webkit for Safari's engine

@@ -182,6 +182,41 @@ const loadPacks = bpm => Promise.all(packsFor(bpm).map(loadPack)).then(r => r.fl
 // --- library ---
 const CATS = ['Melodies', 'Drum', 'Bass', 'Synth', 'Lead', 'Vocal', 'FX', 'Imported'];
 let dragging = null; // { sampleId, grab: 0 } from the library or { clipId, grab } from the grid
+const dropPreview = el('div', 'drop-preview');
+const dropStatus = el('div', 'drop-status');
+dropStatus.setAttribute('role', 'status');
+dropStatus.setAttribute('aria-live', 'polite');
+dropStatus.hidden = true;
+document.body.append(dropStatus);
+function clearDropPreview() {
+  dropPreview.remove(); dropStatus.hidden = true;
+  document.querySelectorAll('.drop-replaced, .lane.over').forEach(n => n.classList.remove('drop-replaced', 'over'));
+}
+function dropCandidate(track, bar) {
+  if (!dragging) return null;
+  const clip = dragging.clipId ? state.clips.find(c => c.id === dragging.clipId) : { sampleId: dragging.sampleId };
+  if (!clip || !byId[clip.sampleId]) return null;
+  return { ...clip, track, bar: Math.max(0, Math.min(BARS - lenOf(clip), bar)) };
+}
+function showDropPreview(track, bar) {
+  const candidate = dropCandidate(track, bar);
+  clearDropPreview();
+  if (!candidate) return;
+  hideClipDetails();
+  const sample = byId[candidate.sampleId], hit = overlapping(state.clips, candidate, lenOf);
+  dropPreview.dataset.cat = sample.cat;
+  dropPreview.textContent = sample.name;
+  Object.assign(dropPreview.style, { left: candidate.bar * BAR_W + 'px', width: lenOf(candidate) * BAR_W - 2 + 'px' });
+  lanes[track].classList.add('over');
+  lanes[track].append(dropPreview);
+  const ids = new Set(hit.map(c => String(c.id)));
+  lanes[track].querySelectorAll('.clip').forEach(n => n.classList.toggle('drop-replaced', ids.has(/** @type {HTMLElement} */ (n).dataset.id)));
+  const status = `${sample.name} · ${state.names[track]} · Bars ${candidate.bar + 1}–${candidate.bar + lenOf(candidate)} · ${lenOf(candidate)} bars · Replaces ${hit.length} ${hit.length === 1 ? 'clip' : 'clips'}`;
+  if (dropStatus.textContent !== status) dropStatus.textContent = status;
+  dropStatus.hidden = false;
+}
+window.addEventListener('dragend', () => { clearDropPreview(); dragging = null; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { clearDropPreview(); dragging = null; } });
 let previewSrc = null;
 function preview(id, rate = 1) {
   ctx.resume(); previewSrc?.stop();
@@ -253,7 +288,11 @@ libToggle.onclick = () => setLibOpen(document.body.classList.contains('lib-close
 setLibOpen(!localStorage.getItem('glowbeat-lib-closed'));
 $('#file').onchange = e => { importFiles([...e.target.files]); e.target.value = ''; };
 $('#library').ondrop = e => { if (e.dataTransfer.files.length) importFiles([...e.dataTransfer.files]); };
-window.ondragover = window.ondrop = e => e.preventDefault(); // a file dropped elsewhere must not navigate away
+window.ondragover = e => {
+  e.preventDefault(); // a file dropped elsewhere must not navigate away
+  if (!(/** @type {Element} */ (e.target)).closest('.lane.track-row')) clearDropPreview();
+};
+window.ondrop = e => { e.preventDefault(); clearDropPreview(); dragging = null; };
 
 // --- tempo ---
 async function setBpm(bpm) {
@@ -432,9 +471,9 @@ function renderTracks() {
     head.append(top, controls);
 
     const lane = el('div', 'lane track-row');
-    lane.ondragover = e => { e.preventDefault(); lane.classList.add('over'); };
-    lane.ondragleave = () => lane.classList.remove('over');
-    lane.ondrop = e => { e.preventDefault(); lane.classList.remove('over'); if (dragging) place(t, barAt(e, lane) - dragging.grab); dragging = null; };
+    lane.ondragover = e => { e.preventDefault(); if (dragging) { e.dataTransfer.dropEffect = dragging.clipId ? 'move' : 'copy'; showDropPreview(t, barAt(e, lane) - dragging.grab); } };
+    lane.ondragleave = e => { if (!e.relatedTarget || !lane.contains(/** @type {Node} */ (e.relatedTarget))) clearDropPreview(); };
+    lane.ondrop = e => { e.preventDefault(); clearDropPreview(); if (dragging) place(t, barAt(e, lane) - dragging.grab); dragging = null; };
     lanes.push(lane);
     grid.append(head, lane);
   });
@@ -567,9 +606,9 @@ renderTracks();
 
 // Drop a clip; whatever it overlaps on that track is replaced.
 function place(track, bar) {
-  const d = dragging;
-  const clip = d.clipId ? state.clips.find(c => c.id === d.clipId) : { id: nextId++, sampleId: d.sampleId };
-  const moved = { ...clip, track, bar: Math.max(0, Math.min(BARS - lenOf(clip), bar)) };
+  const moved = dropCandidate(track, bar);
+  if (!moved) return;
+  if (!dragging.clipId) moved.id = nextId++;
   const hit = overlapping(state.clips, moved, lenOf);
   state.clips = state.clips.filter(c => c.id !== moved.id && !hit.includes(c)).concat(moved);
   changed();
@@ -646,6 +685,7 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') hideClipDetails(); });
 
 function renderClips() {
+  clearDropPreview();
   hideClipDetails();
   emptyHint.hidden = state.clips.length > 0;
   document.querySelectorAll('.clip').forEach(n => n.remove());
@@ -656,7 +696,7 @@ function renderClips() {
     const key = `${c.track}|${c.sampleId}|${c.pitch ?? 0}|`;
     const run = runs.get(key + c.bar) ?? String(c.id);
     runs.set(key + (c.bar + s.bars), run);
-    Object.assign(n.dataset, { cat: s.cat, bar: String(c.bar), end: String(c.bar + s.bars), run });
+    Object.assign(n.dataset, { id: String(c.id), cat: s.cat, bar: String(c.bar), end: String(c.bar + s.bars), run });
     n.draggable = true; n.tabIndex = 0;
     n.setAttribute('aria-label', `${s.name}, ${s.bars} bars, pitch ${semitones(c.pitch) || '0'} semitones`);
     n.setAttribute('aria-describedby', clipDetails.id);
