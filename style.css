@@ -254,7 +254,7 @@ header button, header summary { white-space: nowrap; }
 .loopband[hidden] { display: none; }
 .loopband button { position: absolute; right: 2px; top: 3px; padding: 0 5px; font-size: 11px; line-height: 16px; border-radius: 4px; }
 .ruler span { pointer-events: none; z-index: 1; }
-.clip.rep { color: transparent; text-shadow: none; }
+.clip.rep .clip-label { visibility: hidden; }
 
 /* solo, empty project */
 .head button.solo.on { background: #ffcc00; border-color: #ffcc00; color: #111; box-shadow: 0 0 10px rgba(255, 204, 0, .6); }
@@ -296,3 +296,9 @@ body.lib-closed #lib-toggle { width: 24px; letter-spacing: 2px; writing-mode: ve
 .roll-cursor { position: absolute; top: 0; bottom: 0; width: 2px; z-index: 2; pointer-events: none; background: #ffb020; box-shadow: 0 0 8px #ffb020; }
 .roll-cursor[hidden] { display: none; }
 .roll-head .chord { cursor: pointer; }
+
+.clip-label { position: absolute; top: 4px; left: 7px; right: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.clip:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.clip-details { position: fixed; z-index: 100; max-width: min(360px, calc(100vw - 16px)); padding: 9px 12px; border: 1px solid #626b98; border-radius: 8px; background: #101222; color: #eef0ff; box-shadow: 0 4px 18px #0008; pointer-events: none; overflow-wrap: anywhere; }
+.clip-details strong, .clip-details span { display: block; }
+.clip-details span { margin-top: 4px; font-size: 12px; }

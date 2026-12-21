@@ -565,19 +565,69 @@ function openClip(id, node) {
   showPanel(clipPanel, Math.min(r.left, innerWidth - 260), Math.min(r.bottom + 6, innerHeight - 200));
 }
 
+// Clip details are shared by hover, keyboard focus and touch.
+const clipDetails = el('div', 'clip-details');
+clipDetails.id = 'clip-details'; clipDetails.setAttribute('role', 'tooltip');
+clipDetails.hidden = true;
+document.body.append(clipDetails);
+function hideClipDetails() { clipDetails.hidden = true; }
+function showClipDetails(c, node) {
+  const sample = byId[c.sampleId], bars = lenOf(c), seconds = bars * barSec();
+  clipDetails.replaceChildren(el('strong', '', sample.name),
+    el('span', '', `${bars} ${bars === 1 ? 'bar' : 'bars'} · ${seconds.toFixed(2)} s · Pitch ${semitones(c.pitch) || '0'} semitones`));
+  clipDetails.dataset.clip = String(c.id);
+  clipDetails.hidden = false;
+  const rect = node.getBoundingClientRect();
+  clipDetails.style.left = Math.max(8, Math.min(Math.max(rect.left, arranger.getBoundingClientRect().left + HEAD_W), innerWidth - clipDetails.offsetWidth - 8)) + 'px';
+  clipDetails.style.top = Math.max(8, rect.top - clipDetails.offsetHeight - 8) + 'px';
+}
+// Show one label per continuous run, including when its beginning is off screen.
+function updateClipLabels() {
+  const left = arranger.scrollLeft, right = left + arranger.clientWidth - HEAD_W;
+  const shown = new Set();
+  for (const node of arranger.querySelectorAll('.clip')) {
+    const n = /** @type {HTMLElement} */ (node), start = +n.dataset.bar * BAR_W, end = +n.dataset.end * BAR_W;
+    const visible = end > left && start < right;
+    const key = n.dataset.run;
+    const label = visible && !shown.has(key);
+    n.classList.toggle('rep', !label);
+    if (label) shown.add(key);
+    /** @type {HTMLElement} */ (n.firstElementChild).style.left = Math.max(7, left - start + 7) + 'px';
+  }
+}
+arranger.addEventListener('scroll', () => { hideClipDetails(); updateClipLabels(); });
+window.addEventListener('resize', () => { hideClipDetails(); updateClipLabels(); });
+document.addEventListener('pointerdown', e => {
+  if (!(/** @type {HTMLElement} */ (e.target)).closest('.clip')) hideClipDetails();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideClipDetails(); });
+
 function renderClips() {
+  hideClipDetails();
   emptyHint.hidden = state.clips.length > 0;
   document.querySelectorAll('.clip').forEach(n => n.remove());
-  // a block right after the same sound on its track shows no name, so runs of 1-bar blocks stay readable
-  const ends = new Set(state.clips.map(c => `${c.track}|${c.sampleId}|${c.pitch ?? 0}|${c.bar + lenOf(c)}`));
-  for (const c of state.clips) {
-    const s = byId[c.sampleId], n = el('div', 'clip', `${s.name} ${semitones(c.pitch)}`.trim());
-    n.dataset.cat = s.cat; n.draggable = true;
+  const runs = new Map();
+  for (const c of [...state.clips].sort((a, b) => a.bar - b.bar)) {
+    const s = byId[c.sampleId], n = el('div', 'clip');
+    n.append(el('span', 'clip-label', `${s.name} ${semitones(c.pitch)}`.trim()));
+    const key = `${c.track}|${c.sampleId}|${c.pitch ?? 0}|`;
+    const run = runs.get(key + c.bar) ?? String(c.id);
+    runs.set(key + (c.bar + s.bars), run);
+    Object.assign(n.dataset, { cat: s.cat, bar: String(c.bar), end: String(c.bar + s.bars), run });
+    n.draggable = true; n.tabIndex = 0;
+    n.setAttribute('aria-label', `${s.name}, ${s.bars} bars, pitch ${semitones(c.pitch) || '0'} semitones`);
+    n.setAttribute('aria-describedby', clipDetails.id);
     n.title = (pitchable(s) ? 'Click: pitch and speed · ' : '') + 'Drag to move · double-click: duplicate after · right-click: delete';
-    if (pitchable(s)) n.onclick = () => { clearTimeout(clipClick); clipClick = setTimeout(() => openClip(c.id, n), 250); }; // a double click duplicates instead
+    n.onpointerenter = e => { if (e.pointerType !== 'touch') showClipDetails(c, n); };
+    n.onpointerleave = e => { if (e.pointerType !== 'touch' && document.activeElement !== n) hideClipDetails(); };
+    n.onfocus = () => showClipDetails(c, n);
+    n.onblur = hideClipDetails;
+    let touchDetails = false;
+    n.onpointerdown = e => { touchDetails = e.pointerType === 'touch' && (clipDetails.hidden || clipDetails.dataset.clip !== String(c.id)); };
+    n.onpointerup = e => { if (e.pointerType === 'touch') showClipDetails(c, n); };
+    if (pitchable(s)) n.onclick = () => { if (touchDetails) return; clearTimeout(clipClick); clipClick = setTimeout(() => { hideClipDetails(); openClip(c.id, n); }, 250); }; // a double click duplicates instead
     n.style.left = c.bar * BAR_W + 'px'; n.style.width = s.bars * BAR_W - 2 + 'px';
-    if (ends.has(`${c.track}|${c.sampleId}|${c.pitch ?? 0}|${c.bar}`)) n.classList.add('rep');
-    n.ondragstart = e => { e.dataTransfer.setData('text/plain', ''); dragging = { clipId: c.id, grab: barAt(e, n) }; };
+    n.ondragstart = e => { hideClipDetails(); e.dataTransfer.setData('text/plain', ''); dragging = { clipId: c.id, grab: barAt(e, n) }; };
     n.oncontextmenu = e => { e.preventDefault(); state.clips = state.clips.filter(x => x !== c); changed(); };
     n.ondblclick = () => { // copy right after, replacing what is there
       clearTimeout(clipClick);
@@ -589,6 +639,7 @@ function renderClips() {
     };
     lanes[c.track].append(n);
   }
+  updateClipLabels();
   const energy = Array(BARS).fill(0);
   for (const c of state.clips) for (let b = c.bar; b < c.bar + lenOf(c); b++) energy[b]++;
   energyLane.replaceChildren(...energy.map((e, b) => Object.assign(el('div', 'e'), { style: `left:${b * BAR_W}px;height:${Math.min(100, 100 * e / MIN_TRACKS)}%` })));
