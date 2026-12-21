@@ -7,5 +7,5 @@
     "lib": ["es2024", "dom", "dom.iterable"],
     "types": []
   },
-  "files": ["types/globals.d.ts", "core.js", "sounds.js", "generate.js", "vocals.js", "app.js", "roll.js", "lessons.js"]
+  "files": ["types/globals.d.ts", "core.js", "sounds.js", "generate.js", "vocals.js", "js/project-format.js", "js/history.js", "js/mixer.js", "js/transport.js", "js/projects.js", "app.js", "roll.js", "lessons.js"]
 }
