@@ -790,6 +790,27 @@ function followPlayhead(scroller, x, head) {
 const levels = new Float32Array(meter.fftSize), bins = new Uint8Array(meter.frequencyBinCount);
 const playhead = $('#playhead'), posLabel = $('#pos'), meterBar = $('#meter i'), leds = [...document.querySelectorAll('.beats i')];
 const spectrum = /** @type {HTMLCanvasElement} */ ($('#spectrum')), sctx = spectrum.getContext('2d');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const spectrumToggle = $('#spectrum-toggle');
+let spectrumCollapsed = localStorage.getItem('glowbeat-spectrum-collapsed') === '1';
+function updateSpectrum() {
+  spectrum.hidden = spectrumCollapsed;
+  spectrumToggle.textContent = spectrumCollapsed ? 'Show spectrum' : 'Hide spectrum';
+  spectrumToggle.setAttribute('aria-expanded', String(!spectrumCollapsed));
+  sctx.clearRect(0, 0, spectrum.width, spectrum.height);
+  spectrum.title = reducedMotion.matches ? 'Spectrum paused for reduced motion' : 'Spectrum';
+  if (reducedMotion.matches && !spectrumCollapsed) {
+    sctx.fillStyle = '#b7bbd0'; sctx.font = '18px system-ui';
+    sctx.fillText('Spectrum paused · reduced motion', 12, 38);
+  }
+}
+spectrumToggle.onclick = () => {
+  spectrumCollapsed = !spectrumCollapsed;
+  localStorage.setItem('glowbeat-spectrum-collapsed', spectrumCollapsed ? '1' : '0');
+  updateSpectrum();
+};
+reducedMotion.addEventListener('change', updateSpectrum);
+updateSpectrum();
 const BANDS = 32, caps = new Float32Array(BANDS);
 let beat = -1;
 function drawSpectrum() {
@@ -817,15 +838,15 @@ function drawSpectrum() {
   // beat-synced visuals for the header and deck (style.css)
   const style = document.body.style, phase = pos % 1;
   document.body.classList.toggle('playing', !!playing);
-  style.setProperty('--pulse', playing ? ((1 - pos * 4 % 1) ** 3).toFixed(3) : '0');
-  style.setProperty('--bar', playing ? ((1 - phase) ** 6).toFixed(3) : '0');
-  style.setProperty('--phase', phase.toFixed(3));
-  const b = playing ? Math.floor(phase * 4) : -1;
+  style.setProperty('--pulse', playing && !reducedMotion.matches ? ((1 - pos * 4 % 1) ** 3).toFixed(3) : '0');
+  style.setProperty('--bar', playing && !reducedMotion.matches ? ((1 - phase) ** 6).toFixed(3) : '0');
+  style.setProperty('--phase', reducedMotion.matches ? '0' : phase.toFixed(3));
+  const b = playing && !reducedMotion.matches ? Math.floor(phase * 4) : -1;
   if (b !== beat) { beat = b; leds.forEach((l, i) => l.classList.toggle('on', i === b)); }
   meter.getFloatTimeDomainData(levels);
   let peak = 0; for (const x of levels) peak = Math.max(peak, Math.abs(x));
   meterBar.style.height = Math.min(100, peak * 100) + '%';
-  drawSpectrum();
+  if (!spectrumCollapsed && !reducedMotion.matches) drawSpectrum();
   requestAnimationFrame(tick);
 })();
 
