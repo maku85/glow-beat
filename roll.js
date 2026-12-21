@@ -2,7 +2,8 @@
 // rendered at the project tempo (renderMelodies in app.js). Uses app.js globals: loaded after it.
 const ROW = 18, LOW = 45, HIGH = 81; // range A2..A5
 let CELL = +(localStorage.getItem('glowbeat-roll-zoom') ?? 22); // px per 16th note: the zoom
-const SCALE = new Set([9, 11, 0, 2, 4, 5, 7]); // A natural minor, as pitch classes
+const MINOR_NOTES = [9, 11, 0, 2, 4, 5, 7];
+const SCALE = new Set(MINOR_NOTES); // A natural minor, as pitch classes
 // notes are kept in A minor and sound in the project's key (state.key): the labels show what you hear
 const noteName = m => spell(m + state.key, state.key) + (Math.floor((m + state.key) / 12) - 1);
 const inScale = m => SCALE.has(m % 12);
@@ -31,7 +32,7 @@ roll.innerHTML = `<div class="roll-box">
     <div class="roll-keys"></div><div class="roll-grid"><div class="roll-playhead"></div><div class="roll-cursor" hidden></div></div>
   </div></div>
   <p class="hint">Click: add a note · drag right: make it longer · click or right click a note: delete it · space: listen ·
-    <span class="hl-sample">green</span>: notes of that bar's chord, they always sound right · <span class="out-sample">red</span>: out of the scale ·
+    <span class="hl-sample">◆ Chord root · ○ Other chord tone</span> · <span class="out-sample">! Out of scale (striped)</span> ·
     MIDI keyboard: notes go at the orange cursor, ←/→ or a click on a bar moves it</p></div>`;
 document.body.append(roll);
 roll.onpointerdown = e => { if (e.target === roll) closeRoll(); }; // click on the backdrop
@@ -47,6 +48,14 @@ const rows = () => {
 };
 const box = (cls, step, len, row) => Object.assign(el('div', cls), { style: `left:${step * CELL}px;width:${len * CELL - 1}px;top:${row * ROW}px` });
 
+// Chord roots come from the progression, including when a chord is voiced in inversion.
+function harmonicRole(midi, bar) {
+  if (!inScale(midi)) return 'out';
+  const degree = PROGRESSIONS[state.prog][bar % 4];
+  if (midi % 12 === MINOR_NOTES[degree]) return 'root';
+  return CHORDS[bar % 4].some(c => c % 12 === midi % 12) ? 'chord-tone' : 'scale-tone';
+}
+const harmonicNames = { root: 'Chord root', 'chord-tone': 'Other chord tone', out: 'Out of scale', 'scale-tone': 'Scale note' };
 function draw() {
   const rs = rows();
   roll.style.setProperty('--cell', CELL + 'px');
@@ -55,9 +64,27 @@ function draw() {
   rq('.roll-keys').replaceChildren(...rs.map(m => el('div', 'key' + (m % 12 === 9 ? ' tonic' : '') + (inScale(m) ? '' : ' off'), noteName(m))));
   rq('.roll-head').replaceChildren(...Array.from({ length: mel.bars }, (_, b) => el('div', 'chord', `${b + 1} · ${CHORD_NAMES[b % 4]}`)));
   rgrid.querySelectorAll('.hl, .n').forEach(x => x.remove());
-  if (rq('#r-chords').checked) for (let b = 0; b < mel.bars; b++)
-    rs.forEach((m, r) => CHORDS[b % 4].some(c => c % 12 === m % 12) && rgrid.append(box('hl', b * 16, 16, r)));
-  for (const n of mel.notes) rgrid.append(box('n' + (inScale(n.midi) ? '' : ' out'), n.step, n.len, rs.indexOf(n.midi)));
+  const chords = rq('#r-chords').checked;
+  if (chords) for (let b = 0; b < mel.bars; b++) rs.forEach((m, r) => {
+    const role = harmonicRole(m, b);
+    if (role !== 'root' && role !== 'chord-tone') return;
+    const highlight = box('hl ' + role, b * 16, 16, r);
+    highlight.setAttribute('aria-hidden', 'true');
+    highlight.append(el('span', 'harmonic-marker', role === 'root' ? '◆' : '○'));
+    rgrid.append(highlight);
+  });
+  for (const n of mel.notes) {
+    // Classify held notes by the chord at their onset.
+    const role = harmonicRole(n.midi, Math.floor(n.step / 16));
+    const displayRole = role === 'out' || chords ? role : 'scale-tone';
+    const node = box('n ' + displayRole, n.step, n.len, rs.indexOf(n.midi));
+    node.setAttribute('role', 'img');
+    node.setAttribute('aria-label', `${noteName(n.midi)} · ${harmonicNames[displayRole]} · Bar ${Math.floor(n.step / 16) + 1} · ${n.len}/16`);
+    const marker = el('span', 'harmonic-marker', displayRole === 'root' ? '◆' : displayRole === 'chord-tone' ? '○' : displayRole === 'out' ? '!' : '');
+    marker.setAttribute('aria-hidden', 'true');
+    node.append(marker);
+    rgrid.append(node);
+  }
   rq('.roll-cursor').style.left = stepAt * CELL + 'px';
   const from = mel.prog ?? 0, fit = rq('#r-fit'); // demo melodies and older ones: written over Am-F-C-G
   fit.hidden = from === state.prog || !mel.notes.length;

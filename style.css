@@ -219,7 +219,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .fxpanel .hint { margin: 6px 0 0; font-size: 11px; color: var(--muted); line-height: 1.4; }
 
 header button, header summary { white-space: nowrap; }
-@media (max-width: 900px) { .key { display: none; } }
+@media (max-width: 900px) { #deck .key { display: none; } }
 
 /* dynamic tracks */
 .head .tname { width: 86px; padding: 2px 4px; font: inherit; font-size: 12px; color: var(--text, #fff); background: transparent; border: 1px solid transparent; border-radius: 4px; }
@@ -339,3 +339,17 @@ body.lib-closed #lib-toggle { width: 24px; letter-spacing: 2px; writing-mode: ve
 .head .fxbtn.on::after { content: ""; position: absolute; width: 5px; height: 5px; top: -3px; right: -3px; border: 1px solid #fff; border-radius: 50%; background: #fff; }
 .lane.track-muted .clip-label, .lane.track-excluded .clip-label { text-decoration: line-through; }
 .head :is(button,input):focus-visible, .curvebar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* Piano-roll harmony remains readable with reduced colour. */
+.roll-keys { isolation: isolate; box-shadow: 2px 0 0 #737994; }
+.roll-keys .key.off { color: #b7bbd0; }
+.roll-grid .hl.root { border-bottom: 3px double #b9d1c4; background: #34e08a24; }
+.roll-grid .hl.chord-tone { border-bottom: 1px dotted #b9d1c4; }
+.roll-grid .harmonic-marker { position: absolute; left: 2px; top: 0; font-size: 11px; line-height: 16px; font-weight: 900; }
+.roll-grid .hl .harmonic-marker { color: #b9d1c4; }
+.roll-grid .n { overflow: hidden; }
+.roll-grid .n .harmonic-marker { color: #07131d; text-shadow: 0 0 2px #fff; }
+.roll-grid .n.root { border: 2px solid #fff; }
+.roll-grid .n.chord-tone { border: 1px dotted #fff; }
+.roll-grid .n.out { border: 1px dashed #fff; background-image: repeating-linear-gradient(135deg, #391020aa 0 4px, transparent 4px 8px), linear-gradient(135deg, #ff4d6d, #c9184a); }
+.roll-grid .n.out .harmonic-marker { color: #fff; text-shadow: 0 1px 2px #000; }
