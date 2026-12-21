@@ -418,7 +418,7 @@ fs.mkdirSync(OUT, { recursive: true });
   assert(lpos >= 16 && lpos < 20 && (await page.textContent('#pos')) === 'Bar 17', lpos);
   await page.click('#play'); await page.click('#play'); // pause and play again: the section stays
   assert.deepStrictEqual(await page.evaluate(() => loopRange), [16, 20]);
-  await page.click('.loopband button');
+  await page.click('.loop-close');
   assert(await page.evaluate(() => loopRange === null) && await page.locator('.loopband').isHidden());
   await page.click('#stop');
   step('drag on the ruler: repeats only bars 17–20, position "Bar 17", × removes it');

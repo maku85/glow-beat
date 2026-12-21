@@ -302,3 +302,19 @@ body.lib-closed #lib-toggle { width: 24px; letter-spacing: 2px; writing-mode: ve
 .clip-details { position: fixed; z-index: 100; max-width: min(360px, calc(100vw - 16px)); padding: 9px 12px; border: 1px solid #626b98; border-radius: 8px; background: #101222; color: #eef0ff; box-shadow: 0 4px 18px #0008; pointer-events: none; overflow-wrap: anywhere; }
 .clip-details strong, .clip-details span { display: block; }
 .clip-details span { margin-top: 4px; font-size: 12px; }
+
+/* Shared bar boundaries keep ruler, energy and tracks aligned at every zoom. */
+.lane:not(.add-lane)::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background-image: linear-gradient(90deg, #9e9bdc99 2px, transparent 2px), linear-gradient(90deg, #79769d66 1px, transparent 1px);
+  background-size: calc(var(--bar-w) * 8) 100%, calc(var(--bar-w) * 4) 100%; }
+.ruler .half-phrase { color: #d3d5eb; font-weight: 700; }
+.ruler span { z-index: 2; }
+.lane.ruler { touch-action: none; }
+.loopband { z-index: 3; background: #00e5ff26; border-width: 2px; }
+.loopband .loop-handle { top: -2px; bottom: -2px; width: 10px; padding: 0; border: 1px solid #affaff; border-radius: 3px; background: #00a7bd; cursor: ew-resize; touch-action: none; }
+.loopband .loop-handle::after { content: ""; position: absolute; top: 6px; bottom: 6px; left: 3px; border-left: 2px solid #fff; }
+.loopband .loop-handle.start { left: -6px; right: auto; }
+.loopband .loop-handle.end { right: -6px; }
+.loopband .loop-close { right: 9px; z-index: 1; }
+.loopband.compact .loop-close { left: calc(100% + 8px); right: auto; }
+.loop-handle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

@@ -305,11 +305,44 @@ let loopRange = null; // [first bar, end bar) of a section to repeat, null = who
 const ruler = el('div', 'lane ruler');
 ruler.title = 'Click: go to bar · drag: repeat just those bars';
 const loopBand = el('div', 'loopband');
-loopBand.append(Object.assign(el('button', '', '×'), { title: 'Stop repeating this section', onpointerdown: e => e.stopPropagation(), onclick: () => setLoop(null) }));
+loopBand.append(Object.assign(el('button', 'loop-close', '×'), { title: 'Stop repeating this section', onpointerdown: e => e.stopPropagation(), onclick: () => setLoop(null) }));
+const loopHandles = ['start', 'end'].map(edge => {
+  const handle = el('button', 'loop-handle ' + edge);
+  handle.type = 'button'; handle.setAttribute('role', 'slider');
+  handle.title = `Loop ${edge}: drag or use arrow keys`;
+  handle.setAttribute('aria-label', `Loop ${edge} boundary`);
+  handle.onkeydown = e => {
+    if (!loopRange || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault(); e.stopPropagation();
+    const [a, b] = loopRange, min = edge === 'start' ? 0 : a + 1, max = edge === 'start' ? b - 1 : BARS;
+    const value = e.key === 'Home' ? min : e.key === 'End' ? max : (edge === 'start' ? a : b) + (e.key === 'ArrowRight' ? 1 : -1);
+    setLoop(edge === 'start' ? [Math.max(min, Math.min(max, value)), b] : [a, Math.max(min, Math.min(max, value))]);
+  };
+  handle.onpointerdown = e => {
+    if (e.button || !loopRange) return;
+    e.preventDefault(); e.stopPropagation();
+    const original = [...loopRange];
+    handle.setPointerCapture(e.pointerId);
+    handle.onpointermove = move => {
+      const bar = Math.round((move.clientX - ruler.getBoundingClientRect().left) / BAR_W);
+      const [a, b] = loopRange;
+      setLoop(edge === 'start' ? [Math.max(0, Math.min(b - 1, bar)), b] : [a, Math.min(BARS, Math.max(a + 1, bar))], false);
+    };
+    const finish = cancel => {
+      handle.onpointermove = handle.onpointerup = handle.onpointercancel = null;
+      if (cancel) setLoop(original, false);
+      if (playing) play(loopRange[0]);
+    };
+    handle.onpointerup = up => { up.stopPropagation(); finish(false); };
+    handle.onpointercancel = () => finish(true);
+  };
+  loopBand.append(handle);
+  return handle;
+});
 function renderRuler() {
   const every = BAR_W < 16 ? 8 : BAR_W < 30 ? 4 : 1; // fewer numbers when zoomed out
   ruler.replaceChildren(loopBand, ...Array.from({ length: BARS }, (_, b) => b).filter(b => b % every === 0)
-    .map(b => Object.assign(el('span', b % 8 ? '' : 'phrase', b + 1), { style: `left:${b * BAR_W}px` })));
+    .map(b => Object.assign(el('span', b % 8 === 0 ? 'phrase' : b % 4 === 0 ? 'half-phrase' : '', b + 1), { style: `left:${b * BAR_W}px` })));
   renderLoop();
 }
 ruler.onpointerdown = e => {
@@ -327,7 +360,17 @@ function setLoop(range, restart = true) {
 }
 function renderLoop() {
   loopBand.hidden = !loopRange;
-  if (loopRange) Object.assign(loopBand.style, { left: loopRange[0] * BAR_W + 'px', width: (loopRange[1] - loopRange[0]) * BAR_W + 'px' });
+  if (loopRange) {
+    const [a, b] = loopRange, width = (b - a) * BAR_W;
+    Object.assign(loopBand.style, { left: a * BAR_W + 'px', width: width + 'px' });
+    loopBand.classList.toggle('compact', width < 50);
+    loopHandles.forEach((handle, i) => {
+      handle.setAttribute('aria-valuemin', String(i ? a + 1 : 0));
+      handle.setAttribute('aria-valuemax', String(i ? BARS : b - 1));
+      handle.setAttribute('aria-valuenow', String(i ? b : a));
+      handle.setAttribute('aria-valuetext', i ? `End of bar ${b}` : `Start of bar ${a + 1}`);
+    });
+  }
 }
 
 const zoomTo = w => {
