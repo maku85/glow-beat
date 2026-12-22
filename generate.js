@@ -65,17 +65,6 @@
   STYLES.Acid.bass.push('Bass:Studio Acid Pulse');
   STYLES['Stutter House'].beat.push('Drum:Studio House Beat');
   STYLES['Melodic EDM'].beat.push('Drum:Studio Melodic Beat');
-  // Structures, 48 or 64 bars (the grid holds 64): [section, bars]. An intro or break straight into a drop
-  // gets the build-up's riser and snare roll itself.
-  /** @type {[string, number][][]} */
-  const FORMS = [
-    [['intro', 8], ['build', 8], ['drop', 16], ['break', 8], ['build', 8], ['drop', 16]],
-    [['intro', 8], ['build', 8], ['drop', 16], ['break', 16], ['drop', 16]],
-    [['intro', 16], ['build', 8], ['drop', 16], ['break', 8], ['drop', 16]],
-    [['intro', 8], ['build', 8], ['drop', 16], ['break', 8], ['build', 8], ['drop', 8], ['outro', 8]],
-    [['intro', 8], ['build', 8], ['drop', 8], ['break', 8], ['drop', 16]],
-    [['intro', 8], ['drop', 8], ['break', 8], ['build', 8], ['drop', 16]],
-  ];
   const FILLS = ['Drum:Tom Fill', 'Drum:Synth Tom Fill', 'Drum:Studio Tom Fill'];
   const SHOUTS = ['Vocal:Yeah', 'Vocal:Hey', 'Vocal:Come on', "Vocal:Let's go", 'Vocal:Everybody', 'Vocal:Put your hands up', 'Vocal:Drop the beat', 'Vocal:Party people'];
   const KICK = 0, HATS = 1, BASS = 2, CHORDS = 3, LEAD = 4, RIFF = 5, FX = 6, VOX = 7;
@@ -157,6 +146,7 @@
 
   window.GENERATOR_STYLES = Object.keys(STYLES);
   window.generateSong = (seed, style, barsOf) => {
+    style = STYLES[style] ? style : 'Trance';
     const r = rng(seed), S = STYLES[style] ?? STYLES.Trance, lib = barsOf, stutter = style === 'Stutter House', melodic = style === 'Melodic EDM';
     barsOf = id => id.startsWith('Mel:g') ? 4 : lib(id); // the melodies written below
     const pick = pool => { const ok = pool.filter(id => barsOf(id)); return ok[Math.floor(r() * ok.length)]; };
@@ -168,21 +158,22 @@
     const key = Math.floor(r() * 12) - 5, prog = Math.floor(r() * 4), melodies = [];
     const write = (part, insts, notes) => {
       const ok = insts.filter(i => INSTRUMENTS.includes(i)), id = 'g' + (melodies.length + 1);
-      melodies.push({ id, name: `${style} #${seed} · ${part}`, inst: ok[Math.floor(r() * ok.length)], bars: 4, notes: fitNotes(notes, 0, prog).map(n => stutter || melodic ? { ...n, midi: n.midi < 45 ? n.midi + 12 : n.midi > 81 ? n.midi - 12 : n.midi } : n), ...(prog ? { prog } : {}), gen: true });
+      melodies.push({ id, name: `${style} #${seed} · ${part}`, inst: ok[Math.floor(r() * ok.length)], bars: 4, notes: fitNotes(notes, 0, prog).map(n => ({ ...n, midi: n.midi < 45 ? n.midi + 12 : n.midi > 81 ? n.midi - 12 : n.midi })), ...(prog ? { prog } : {}), gen: true });
       return 'Mel:' + id;
     };
     const mainHook = melodic ? melodicHook(r) : null;
-    if (r() < 0.6 || stutter || melodic) sound.lead = write('Hook', S.inst.lead, melodic ? mainHook : stutter ? stutterHook(r) : hook(r));
-    if (r() < 0.4 || stutter || melodic) sound.bass[0] = write('Bass', S.inst.bass, bassLine(r, style)); // the second drop keeps its other bass
+    sound.lead = write('Hook', S.inst.lead, melodic ? mainHook : stutter ? stutterHook(r) : hook(r));
+    sound.bass[0] = write('Bass', S.inst.bass, bassLine(r, style)); // the second drop keeps its other bass
     if (r() < 0.5 || melodic) sound.theme = write('Theme', S.inst.theme, melodic ? mainHook.filter(n => n.step % 8 === 0).map(n => ({ ...n, len: 8 })) : theme(r));
     if (r() < 0.4 || stutter || melodic) sound.chords = write('Chords', S.inst.chords, chordPart(r, style));
     if (r() < 0.4) sound.riff = write('Arp', S.inst.arp, arp(r));
     // One clip at a time, never over another: what comes first wins, so the order below is the priority.
     const used = Array.from({ length: 8 }, () => Array(64).fill(false)), clips = [];
+    let songEnd = 64;
     const put = (id, track, bar) => {
       if (!id || !barsOf(id)) return false;
-      const len = Math.max(barsOf(id), id.startsWith('Vocal:') ? 2 : 1); // vocals get longer at slower tempos
-      if (bar < 0 || bar + barsOf(id) > 64 || used[track].slice(bar, bar + len).some(Boolean)) return false;
+      const len = Math.max(barsOf(id), id.startsWith('Vocal:') ? 4 : 1); // Reserve room for bundled speech when the next project changes tempo.
+      if (bar < 0 || bar + len > songEnd || used[track].slice(bar, bar + len).some(Boolean)) return false;
       used[track].fill(true, bar, Math.min(64, bar + len));
       clips.push([id, track, bar]);
       return true;
@@ -190,65 +181,149 @@
     const fill = (id, track, from, to) => { if (id) for (let b = from; b + barsOf(id) <= to; b += barsOf(id)) put(id, track, b); };
     const shout = bar => sound.shouts.length && put(sound.shouts[Math.floor(r() * sound.shouts.length)], VOX, bar);
 
-    const vocalLoop = stutter ? (pick(['Vocal:Stutter Everybody', 'Vocal:Stutter Listen']) ?? pick(['Synth:Vox Chop Ooh', 'Synth:Vox Chop Aah'])) : null;
-    const forms = stutter || melodic ? [FORMS[0], FORMS[4]] : FORMS;
-    const form = forms[Math.floor(r() * forms.length)], bassCut = [], chordCut = [];
-    let at = 0, drops = 0, builds = 0;
-    form.forEach(([kind, len], i) => {
-      const s = at, e = at + len, next = form[i + 1]?.[0];
-      at = e;
-      if (kind === 'intro') {
-        if (next === 'drop') { put(stutter ? 'FX:Noise Sweep Up' : 'FX:Riser 8', FX, e - (stutter ? 1 : 8)); !stutter && put('Drum:Snare Roll', HATS, e - 4); }
-        fill(sound.kick, KICK, s, e);
-        fill(sound.hats[0], HATS, s + len / 2, e);
-        if (r() < 0.5) fill(sound.pad, CHORDS, s, e);
-        if (melodic) fill(sound.theme, LEAD, s + len / 2, e);
-        else if (stutter) put(vocalLoop, VOX, s + len / 2); else put('Vocal:Listen', VOX, s);
-      } else if (kind === 'build') {
-        !stutter && put('Drum:Snare Roll', HATS, e - 4);
-        fill(builds ? sound.kick : sound.beat, KICK, s, e); // the second build-up starts thinner: kick only
-        fill(sound.hats[0], HATS, s, e - 4);
-        fill(sound.bass[0], BASS, s, e);
-        if (r() < 0.6) fill(sound.riff, RIFF, s + len / 2, e);
-        put(stutter ? 'FX:Noise Sweep Up' : 'FX:Riser 8', FX, e - (stutter ? 1 : 8));
-        if (stutter) fill(vocalLoop, VOX, s, e); else shout(e - 2);
-        if (bassCut.length) bassCut.push([s - 1, 1]);
-        bassCut.push([s, 0.25], [e, 1]); // the bass opens up towards the drop
-        builds++;
-      } else if (kind === 'drop') {
-        fill(sound.beat, KICK, s, e);
-        for (let b = s + 7; b < e - 1; b += 8) put(sound.fill, HATS, b); // a fill closing each 8-bar phrase inside the drop
-        fill(sound.hats[0], HATS, s, s + len / 2);
-        fill(sound.hats[1], HATS, s + len / 2, e); // halfway the hats change
-        fill(sound.bass[drops ? 1 : 0], BASS, s, e);
-        fill(sound.chords, CHORDS, s, e);
-        fill(sound.lead, LEAD, stutter ? s + len / 2 : s, e);
-        if (!melodic || drops) fill(sound.riff, RIFF, melodic ? s + len / 2 : drops ? s : s + len / 2, e); // the first drop adds the riff halfway
-        put('FX:Crash', FX, s); put('FX:Impact', FX, s + 8);
-        if (stutter) fill(vocalLoop, VOX, s, e); else shout(s + 4); // the build-up already shouted into the drop
-        drops++;
-      } else if (kind === 'outro') { // the intro backwards: the beat thins out to the kick
-        put('FX:Downlifter', FX, s);
-        fill(sound.kick, KICK, s, e);
-        fill(sound.hats[0], HATS, s, s + len / 2);
-        fill(sound.pad, CHORDS, s, e);
-        chordCut.push([s - 1, 1], [e, 0.3]);
-      } else { // break: no drums, a pad and a theme, the filter closed on the chords
-        if (next === 'drop') { put(stutter ? 'FX:Noise Sweep Up' : 'FX:Riser 8', FX, e - (stutter ? 1 : 8)); !stutter && put('Drum:Snare Roll', HATS, e - 4); }
-        put('FX:Downlifter', FX, s);
-        fill(sound.pad, CHORDS, s, e);
-        if (r() < 0.7 || sound.theme.startsWith('Mel:')) fill(sound.theme, LEAD, s, e); // a written theme is always heard
-        if (stutter) put(vocalLoop, VOX, s + len / 2); else if (!melodic) put('Vocal:Listen', VOX, s) || shout(s);
-        chordCut.push([s - 1, 1], [s, 0.4], [e - 1, 0.4], [e, 1]);
+    const vocalChoices = ['Vocal:Stutter Everybody', 'Vocal:Stutter Listen'].filter(id => barsOf(id));
+    const vocalLoop = stutter ? (pick(vocalChoices) ?? pick(['Synth:Vox Chop Ooh', 'Synth:Vox Chop Aah'])) : null;
+    const sections = SongStructure.create(r, style).map(section => ({ ...section, recipe: '', transition: 'none' }));
+    songEnd = sections.at(-1).start + sections.at(-1).bars;
+    const bassCut = [], chordCut = [], variants = new Map(), uses = new Map();
+    const chordPCs = bar => [0,2,4].map(i => SCALE[(PROGRESSIONS[prog][bar % 4] + i) % 7]);
+    const variation = (id, kind) => {
+      const original = melodies.find(m => 'Mel:' + m.id === id);
+      if (!original || kind === 'A') return id;
+      const key = id + kind;
+      if (variants.has(key)) return variants.get(key);
+      const notes = original.notes.flatMap((note, i) => {
+        // Keep the opening motif; vary its answer and the ends of phrases.
+        if (note.step < (kind === 'B' ? 32 : 48)) return [{ ...note }];
+        if (note.step % 4 && i % (kind === 'B' ? 3 : 5) === 0) return [];
+        let step = note.step;
+        if (kind === 'B' && step % 4 && step % 16 < 14) step++;
+        const pcs = step % 4 === 0 ? chordPCs(Math.floor(step / 16)) : SCALE;
+        const target = kind === 'B' ? note.midi + (i % 2 ? 3 : -2) : note.midi + 12;
+        const midi = near(within(pcs, 45, 81), Math.min(81, target))[0];
+        return [{ midi, step, len: Math.min(64 - step, Math.max(1, Math.ceil(note.len * (kind === 'B' ? .5 : .75)))) }];
+      }).sort((a,b) => a.step - b.step || a.midi - b.midi);
+      // Moving a note can meet another of the same pitch. Keep one attack and shorten its predecessor.
+      const clean = [];
+      for (const n of notes) {
+        const prev = clean.findLast(x => x.midi === n.midi);
+        if (prev?.step === n.step) continue;
+        if (prev && prev.step + prev.len > n.step) prev.len = n.step - prev.step;
+        clean.push(n);
       }
+      const mid = 'g' + (melodies.length + 1);
+      melodies.push({ ...original, id: mid, name: original.name + ' · ' + kind, notes: clean, variation: kind });
+      const result = 'Mel:' + mid; variants.set(key, result); return result;
+    };
+    const part = (id, later, phrase) => {
+      if (!id) return id;
+      const count = uses.get(id) ?? 0; uses.set(id, count + 1);
+      return variation(id, !count ? 'A' : later && phrase % 2 === 0 ? 'B' : phrase % 2 ? 'A′' : 'A');
+    };
+    const curve = (points, bar, value) => {
+      const previous = points.findIndex(p => p[0] === bar);
+      if (previous >= 0) points[previous] = [bar, value]; else points.push([bar, value]);
+    };
+    const transitionTypes = {
+      Trance: ['riser','snare','reverse','filter','drum-stop'],
+      House: ['filter','fill','reverse','drum-stop','vocal'],
+      Acid: ['filter','fill','riser','drum-stop'],
+      'Stutter House': ['vocal','filter','reverse','drum-stop'],
+      'Melodic EDM': ['riser','reverse','filter','drum-stop'],
+    };
+    let drops = 0, lastRecipe = '';
+    sections.forEach((section, index) => {
+      const { kind, start: s, bars: len } = section, e = s + len, phrases = len / 4;
+      const next = sections[index + 1]?.kind;
+      if (next === 'drop' || next === 'build') {
+        const options = transitionTypes[style].filter(t => t !== 'vocal' || stutter || sound.shouts.length);
+        section.transition = options[Math.floor(r() * options.length)];
+      }
+      const transition = section.transition;
+      if (transition === 'riser') put(len >= 8 ? 'FX:Riser 8' : 'FX:Noise Sweep Up', FX, e - (len >= 8 ? 8 : 1));
+      if (transition === 'snare') put('Drum:Snare Roll', HATS, e - 4);
+      if (transition === 'reverse') put('FX:Reverse Cymbal', FX, e - 1);
+      if (transition === 'fill') put(sound.fill, HATS, e - 1);
+      if (transition === 'vocal') {
+        if (stutter) fill(vocalChoices.find(id => id !== vocalLoop) ?? vocalLoop, VOX, e - 4, e);
+        else shout(e - 2);
+      }
+      if (transition === 'filter') {
+        for (const points of [bassCut, chordCut]) { curve(points, s, .8); curve(points, e - 1, .2); curve(points, e, 1); }
+      }
+      const recipes = ['full','bass-first','hook-first','wave'];
+      section.recipe = kind === 'drop' ? recipes.filter(x => x !== lastRecipe)[Math.floor(r() * (lastRecipe ? 3 : 4))] : ['early','gradual','late'][Math.floor(r() * 3)];
+      if (kind === 'drop') lastRecipe = section.recipe;
+      const entry = section.recipe === 'early' ? 0 : section.recipe === 'late' ? Math.min(2, phrases - 1) : Math.min(1, phrases - 1);
+      if (kind === 'build') { curve(bassCut, s, .25); curve(bassCut, e, 1); }
+      if (kind === 'break') {
+        if (transition !== 'filter') { curve(chordCut, s, .4); curve(chordCut, e - 1, .45); curve(chordCut, e, 1); }
+        put('FX:Downlifter', FX, s);
+      }
+      if (kind === 'drop' && r() < .75) put(r() < .5 ? 'FX:Crash' : 'FX:Impact', FX, s);
+      for (let p = 0; p < phrases; p++) {
+        const from = s + p * 4, to = from + 4, last = p === phrases - 1;
+        const drumEnd = last && transition === 'drum-stop' ? to - 1 : to;
+        // Fill choices precede hats so the final hit wins at that location.
+        if (!last && p > 0 && kind !== 'break' && r() < (style === 'House' ? .2 : .4)) put(sound.fill, HATS, to - 1);
+        const placePart = (id, track, later = drops > 0) => fill(part(id, later, p), track, from, to);
+        if (kind === 'drop') {
+          const recipe = section.recipe;
+          const bassOn = recipe !== 'hook-first' || p > 0;
+          const hookOn = recipe !== 'bass-first' || p > 0;
+          const chordsOn = recipe === 'full' || (recipe === 'wave' ? p % 2 === 0 : p > 0);
+          fill(recipe === 'wave' && p % 2 ? sound.kick : sound.beat, KICK, from, drumEnd);
+          if (bassOn) placePart(sound.bass[drops ? 1 : 0], BASS);
+          if (hookOn && (style !== 'Acid' || p === 0 || r() < .65)) placePart(sound.lead, LEAD);
+          if (chordsOn) placePart(sound.chords, CHORDS);
+          if (r() < .8) fill(sound.hats[(p + drops) % 2], HATS, from, drumEnd);
+          if ((style === 'Acid' || drops || p > 0) && r() < .45) placePart(sound.riff, RIFF);
+          if (stutter && (p === 0 || r() < .75)) fill(vocalChoices.length ? vocalChoices[(drops + p) % vocalChoices.length] : vocalLoop, VOX, from, to);
+          else if (!melodic && r() < .3) shout(from + (r() < .5 ? 0 : 2));
+        } else if (kind === 'break') {
+          fill(sound.pad, CHORDS, from, to);
+          if (melodic || p >= entry || r() < .4) placePart(sound.theme, LEAD, false);
+          if (stutter && (last || r() < .3)) fill(vocalLoop, VOX, from, to);
+        } else if (kind === 'verse' || kind === 'groove') {
+          fill(p >= entry ? sound.beat : sound.kick, KICK, from, drumEnd);
+          if (p >= entry || kind === 'groove') placePart(sound.bass[0], BASS, false);
+          if (r() < .55) fill(sound.hats[p % 2], HATS, from, drumEnd);
+          if (melodic) placePart(sound.theme, LEAD, false);
+          else if (stutter) fill(vocalChoices.length ? vocalChoices[p % vocalChoices.length] : vocalLoop, VOX, from, to);
+          else if (style === 'Acid' && p >= entry) placePart(sound.riff, RIFF);
+          if (stutter || r() < .5) placePart(sound.chords, CHORDS, false);
+        } else if (kind === 'build') {
+          fill(p >= entry ? sound.beat : sound.kick, KICK, from, drumEnd);
+          placePart(sound.bass[0], BASS, false);
+          if (!last || transition !== 'snare') fill(sound.hats[p % 2], HATS, from, drumEnd);
+          if (p >= entry && r() < .6) placePart(melodic ? sound.theme : sound.riff, melodic ? LEAD : RIFF, false);
+          if (stutter && (last || r() < .4)) fill(vocalLoop, VOX, from, to);
+        } else if (kind === 'outro') {
+          fill(sound.kick, KICK, from, to);
+          if (!last && r() < .7) fill(sound.hats[0], HATS, from, to);
+          if (!last && r() < .4) placePart(sound.bass[1], BASS);
+          fill(sound.pad, CHORDS, from, to);
+        } else {
+          // Piano/vocal openings may start without drums. The pad anchors every phrase.
+          fill(sound.pad, CHORDS, from, to);
+          if (melodic) placePart(sound.theme, LEAD, false);
+          if (stutter && p >= entry) fill(vocalLoop, VOX, from, to);
+          if ((!melodic && !stutter) || p >= entry) fill(sound.kick, KICK, from, drumEnd);
+          if (p > entry && r() < .6) fill(sound.hats[0], HATS, from, drumEnd);
+        }
+      }
+      if (kind === 'drop') drops++;
     });
+    bassCut.sort((a,b) => a[0] - b[0]); chordCut.sort((a,b) => a[0] - b[0]);
+    const usedMelodies = new Set(clips.map(c => c[0]));
+    const written = melodies.filter(m => usedMelodies.has('Mel:' + m.id));
     const fx = [{}, { rev: 0.1 }, { sc: true, cut: bassCut }, { rev: 0.35, sc: true, cut: chordCut }, { rev: 0.3, del: 0.35 },
       { rev: 0.2, del: 0.25, sc: true }, { rev: 0.35 }, { rev: 0.3, del: 0.2, robot: r() < 0.25 ? 0.6 : 0 }];
     if (stutter) { fx[3].rev = 0.15; fx[4].rev = 0.15; fx[4].del = 0.1; fx[5].rev = 0.1; fx[5].del = 0.1; }
     if (melodic) { fx[4].rev = 0.25; fx[4].del = 0.2; fx[3].rev = 0.3; }
     const song = Array.from({ length: 8 }, (_, t) => [...Map.groupBy(clips.filter(c => c[1] === t), c => c[0])].map(([id, cs]) => [id, cs.map(c => c[2])]));
     return {
-      title: `${style} #${seed}`, bpm: S.bpm[Math.floor(r() * S.bpm.length)], song, melodies,
+      title: `${style} #${seed}`, bpm: S.bpm[Math.floor(r() * S.bpm.length)], song, melodies: written, sections,
       tracks: { names: ['Kick', 'Hats', 'Bass', 'Chords', 'Lead', 'Riff', 'FX', 'Vocals'], fx, key, prog,
         vol: melodic ? [0.7, 0.5, 0.6, 0.45, 0.6, 0.3, 0.45, 0.5] : stutter ? [0.7, 0.5, 0.65, 0.65, 0.4, 0.35, 0.45, 0.65] : [0.8, 0.8, 0.8, 0.8, sound.lead.startsWith('Mel:') ? 0.6 : 0.8, 0.8, 0.8, 0.8] }, // a written hook plays louder than the lead loops
     };

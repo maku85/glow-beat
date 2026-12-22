@@ -1,6 +1,6 @@
 // Offline support for the published site. Network first: online you always get the latest version, the copies
 // in the cache are used only without a connection. FILES is also the list the Pages workflow publishes.
-const FILES = ["index.html", "style.css", "icon.svg", "core.js", "sounds.js", "generate.js", "js/project-format.js", "js/history.js", "js/mixer.js", "js/transport.js", "js/projects.js", "app.js", "roll.js", "lessons.js", "vocals.js",
+const FILES = ["index.html", "style.css", "icon.svg", "core.js", "sounds.js", "js/song-structure.js", "generate.js", "js/project-format.js", "js/history.js", "js/mixer.js", "js/transport.js", "js/projects.js", "app.js", "roll.js", "lessons.js", "vocals.js",
   "sounds/index.js", "sounds/surge-any.js", "sounds/instruments.js", "sounds/studio-instruments.js", "sounds/surge-studio.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png"];
 const CACHE = 'glowbeat';

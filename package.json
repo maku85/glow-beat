@@ -4,11 +4,12 @@
   "license": "MIT",
   "description": "Loop-based dance music maker in the browser. Open index.html: no build needed.",
   "scripts": {
-    "test": "node test.js",
+    "test": "node test.js && node tests/generator-variety.js",
     "e2e": "node tests/e2e.js",
     "e2e:stutter": "node tests/stutter-house.js",
     "e2e:melodic": "node tests/melodic-edm.js",
     "e2e:surge": "node tests/surge-studio.js",
+    "e2e:variety": "node tests/generator-variety-browser.js",
     "e2e:g01": "node tests/g01.js",
     "e2e:g02": "node tests/g02.js",
     "e2e:g03": "node tests/g03.js",

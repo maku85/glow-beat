@@ -14,7 +14,7 @@ No build and no install: it is plain HTML, CSS and JavaScript on the Web Audio A
 - **Key and chords:** each project picks a minor key and one of 4 chord progressions. Every built-in loop follows them, so the sounds always fit together; melodies follow the key, and "Fit to chords" in the piano roll moves one onto new chords.
 - **Mixer:** per-track volume, mute and solo, reverb, delay, sidechain, a robot voice effect and a low-pass filter whose curve you draw over the track (the classic build-up sweep).
 - **Demos:** two songs to explore: *Uplift* (trance, 140 BPM) and *Acid Night* (acid house, 128 BPM).
-- **Song generator:** Projects → Generate song makes a random 48- or 64-bar track in trance, house, acid, stutter house or melodic EDM style: intro, build-ups, drops, breaks and sometimes an outro, with risers, snare rolls, drum fills, filter sweeps and vocal shouts placed by the same rules the lessons teach. It may also write a hook, a bass line, chords, an arpeggio or a break theme on the song's chords; they join your melodies, editable in the piano roll, and go away with the song when you delete it (unless you saved them in the piano roll).
+- **Song generator:** Projects → Generate song makes a random 48- or 64-bar track in trance, house, acid, stutter house or melodic EDM style: intro, build-ups, drops, breaks and sometimes an outro, with a seeded section planner, genre-specific section lengths, changing track entrances and transitions. The second drop uses a different arrangement, and written parts develop through A, A′ and B variations. It writes a hook and bass line and may also write chords, an arpeggio or a break theme on the song's chords; they join your melodies, editable in the piano roll, and go away with the song when you delete it (unless you saved them in the piano roll).
 - **Lessons:** a guided course that builds a track step by step.
 - **Projects:** several projects saved in the browser. A project can also be saved to a file or shared as a link (it opens as a new project), and the song can be exported as WAV. Imported sounds stay in your browser.
 
@@ -46,7 +46,8 @@ On the website the app can be installed (the browser's install button, or "Add t
 ```sh
 npm install
 npm run typecheck    # tsc over the JS (types/globals.d.ts)
-npm test             # unit tests (core.js)
+npm test             # core logic + 500-song structure, variation and harmony checks
+npm run e2e:variety  # export two contrasting arrangements for comparison
 npm run e2e:surge    # new Surge instruments, loop levels and tempo alignment
 npm run e2e:melodic  # melodic EDM generation, piano roll and WAV export
 npm run e2e:stutter  # stutter house generation, playback and WAV export
@@ -63,11 +64,14 @@ npm run e2e:base     # the published copy, Chrome and WebKit
 
 The app uses classic scripts in the order listed in `index.html`, including for `file://` use. The files in `js/` share bindings with `app.js` and provide:
 
+- `song-structure.js`: seeded section planning with duration budgets and genre rules.
 - `project-format.js`: project file validation.
 - `history.js`: project snapshots and undo/redo.
 - `mixer.js`: track routing, effects and automation for playback and export.
 - `transport.js`: playback position, scheduling, pause and seek.
 - `projects.js`: saved projects, demos, import/export and share links. `app.js` calls `initProjects()` after creating the state and arranger.
+
+The generator plans 48 or 64 bars in four-bar phrases. Sections can include an intro, groove or verse, build, drop, break and outro. Transition choices include risers, reverse cymbals, fills, filters, vocal entries and a one-bar drum stop. A drum stop leaves melodic tails sounding. The same seed reproduces a song with the same available sound library. Seeds generated before this arrangement update produce new arrangements.
 
 `app.js` initializes the audio graph and coordinates the interface and startup. The supporting scripts load before it. Their functions access shared state when called. Add new published scripts to `index.html`, `jsconfig.json` and the `FILES` list in `sw.js`.
 

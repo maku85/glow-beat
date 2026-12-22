@@ -44,4 +44,6 @@ declare function addStudioLoops(): any[];
 declare var RENAMED: Record<string, string>;
 declare var DEMOS: { title: string; bpm: number; song: any[]; tracks: { fx: any[]; names?: string[]; vol?: number[] } }[];
 declare var GENERATOR_STYLES: string[];
-declare function generateSong(seed: number, style: string, barsOf: (id: string) => number | undefined): { title: string; bpm: number; song: any[]; tracks: any; melodies: any[] };
+declare function generateSong(seed: number, style: string, barsOf: (id: string) => number | undefined): { title: string; bpm: number; song: any[]; tracks: any; melodies: any[]; sections: { kind: string; start: number; bars: number; recipe: string; transition: string }[] };
+
+declare var SongStructure: { create(r: () => number, style: string): { kind: string; start: number; bars: number }[] };
