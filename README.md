@@ -10,13 +10,30 @@ No build and no install: it is plain HTML, CSS and JavaScript on the Web Audio A
 
 - **Arranger:** 8 tracks to start with (more can be added), loops snap to whole bars, with undo/redo and loop playback.
 - **Sounds:** synthesized loops that follow any tempo, Surge XT one-shots and loops, vocals, and your own samples or microphone recordings.
-- **Piano roll:** 30 instruments, 13 of them sampled from Surge XT. Notes of each bar's chord are highlighted. A MIDI keyboard can enter notes step by step (Chrome, Edge, Firefox).
+- **Piano roll:** 39 instruments, 21 of them sampled from Surge XT. Notes of each bar's chord are highlighted. A MIDI keyboard can enter notes step by step (Chrome, Edge, Firefox).
 - **Key and chords:** each project picks a minor key and one of 4 chord progressions. Every built-in loop follows them, so the sounds always fit together; melodies follow the key, and "Fit to chords" in the piano roll moves one onto new chords.
 - **Mixer:** per-track volume, mute and solo, reverb, delay, sidechain, a robot voice effect and a low-pass filter whose curve you draw over the track (the classic build-up sweep).
 - **Demos:** two songs to explore: *Uplift* (trance, 140 BPM) and *Acid Night* (acid house, 128 BPM).
-- **Song generator:** Projects → Generate song makes a random 48- or 64-bar track in trance, house or acid style: intro, build-ups, drops, breaks and sometimes an outro, with risers, snare rolls, drum fills, filter sweeps and vocal shouts placed by the same rules the lessons teach. It may also write a hook, a bass line, chords, an arpeggio or a break theme on the song's chords; they join your melodies, editable in the piano roll, and go away with the song when you delete it (unless you saved them in the piano roll).
+- **Song generator:** Projects → Generate song makes a random 48- or 64-bar track in trance, house, acid, stutter house or melodic EDM style: intro, build-ups, drops, breaks and sometimes an outro, with risers, snare rolls, drum fills, filter sweeps and vocal shouts placed by the same rules the lessons teach. It may also write a hook, a bass line, chords, an arpeggio or a break theme on the song's chords; they join your melodies, editable in the piano roll, and go away with the song when you delete it (unless you saved them in the piano roll).
 - **Lessons:** a guided course that builds a track step by step.
 - **Projects:** several projects saved in the browser. A project can also be saved to a file or shared as a link (it opens as a new project), and the song can be exported as WAV. Imported sounds stay in your browser.
+
+Stutter House runs at 124 or 128 BPM, with gated keyboard chords, a sparse melody, a softer house beat and four-bar vocal stutters. The two demonstration vocal loops are sliced from the bundled TTS phrases and rebuilt at the project tempo. Without vocals, the generator falls back to synthesized voice chops. Choose it in Projects → Generate song.
+
+The instrumental Melodic EDM preset runs at 90 or 100 BPM, with a sparse drum groove, an original lead melody, sustained chords and an electric-piano version of the theme in the intro and break. Hook, bass, chords and theme are editable in the piano roll. This is a general melodic EDM preset using the bundled instruments.
+
+The Surge Studio expansion adds 8 multisampled instruments (32 recorded notes), 6 one-shots and 11 tempo/key-adaptive loops. It includes soft electric piano, glass bells, saw pluck, warm pad, lead, acid voice, sub and FM bass. The generator can choose these timbres in all five styles. The adaptive loops and piano-roll instruments load with the instrument bank, like the original Surge loops. The Surge Studio switch in Settings controls its six library one-shots.
+
+| Instrument | Typical use | Styles |
+|---|---|---|
+| Surge Soft EP | Chords and break themes | House, Stutter House, Melodic EDM |
+| Surge Glass Bell | Melodies and arpeggios | Melodic EDM, Trance, House |
+| Surge Saw Pluck | Short arpeggios | Trance, Acid |
+| Surge Warm Pad | Sustained harmony | All styles |
+| Surge Air Lead | Lead melodies | Trance, Melodic EDM |
+| Surge Acid Voice | Resonant bass lines | Acid |
+| Surge Round Sub | Low bass foundation | Trance, Stutter House, Melodic EDM |
+| Surge FM Body | Rhythmic bass | House |
 
 ## Run locally
 
@@ -30,6 +47,9 @@ On the website the app can be installed (the browser's install button, or "Add t
 npm install
 npm run typecheck    # tsc over the JS (types/globals.d.ts)
 npm test             # unit tests (core.js)
+npm run e2e:surge    # new Surge instruments, loop levels and tempo alignment
+npm run e2e:melodic  # melodic EDM generation, piano roll and WAV export
+npm run e2e:stutter  # stutter house generation, playback and WAV export
 npm run e2e:g09      # reduced motion, spectrum collapse and essential playback feedback
 npm run e2e:g08      # toolbar SVGs and layout at 1280x720 / 125% zoom
 npm run e2e:g07      # piano-roll harmony, grayscale correction and sticky note names
@@ -56,6 +76,7 @@ On every push to `main`, [the Pages workflow](.github/workflows/pages.yml) runs 
 The bundled sounds are generated by scripts:
 
 - `tools/make-surge-pack.py` renders `sounds/` from Surge XT's factory patches. It needs Surge XT, pedalboard, mido and numpy, and macOS `afconvert`.
+- `tools/make-surge-expansion.py` renders the Surge Studio expansion using the same dependencies as the factory pack script. Both scripts preserve other packs in `sounds/index.js`. Patch names and root notes are recorded in `sounds/studio-manifest.json`.
 - `tools/make-vocals.sh` builds `vocals.js` with Piper TTS.
 - `tools/make-icons.js` renders the PNG app icons in `icons/` from `icon.svg`.
 

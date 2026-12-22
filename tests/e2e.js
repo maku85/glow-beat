@@ -20,11 +20,11 @@ fs.mkdirSync(OUT, { recursive: true });
 
   await page.goto(APP);
   await page.waitForSelector('body:not(.loading)', { timeout: 10000 });
-  assert.strictEqual(await page.locator('.sample').count(), 107); step('loaded: 66 generated + 12 Surge loops + 10 vocals + 11 Surge one-shots + 8 demo melodies');
+  assert.strictEqual(await page.locator('.sample').count(), 127); step('loaded: 67 generated + 23 Surge loops + 12 vocals + 17 Surge one-shots + 8 demo melodies');
   assert.deepStrictEqual(await page.evaluate(() => [pitchable(byId['FX:Alarm@any']), pitchable(byId['Drum:Tech Beat']), pitchable(byId['Bass:Bass Root'])]), [true, false, false]);
   step('pitch: on one-shots from packs (Surge Alarm), never on loops');
   const head = await page.evaluate(() => Object.keys(buffers).filter(k => k.startsWith('Vocal:')).map(k => Math.max(...buffers[k].getChannelData(0).slice(0, 300).map(Math.abs))));
-  assert(head.length === 10 && head.every(x => x > 0.005), 'vocal leading silence: ' + head); step('vocals have no leading silence');
+  assert(head.length === 12 && head.every(x => x > 0.005), 'vocal leading silence: ' + head); step('vocals have no leading silence');
 
   const lane = i => page.locator('.lane:not(.ruler):not(.energy)').nth(i);
   const drop = async (src, track, bar) => {
@@ -188,8 +188,8 @@ fs.mkdirSync(OUT, { recursive: true });
     const d = b.getChannelData(0); let pk = 0, sq = 0; for (const x of d) { pk = Math.max(pk, Math.abs(x)); sq += x * x; }
     return [inst, INSTRUMENTS.includes(inst), Math.sqrt(sq / d.length), pk];
   })));
-  assert(sampled.length === 13 && sampled.every(([, inList, rms, pk]) => inList && rms > 0.005 && pk < 1.2), JSON.stringify(sampled));
-  step('13 Surge instruments in the piano roll, audible from the lowest to the highest retuned note');
+  assert(sampled.length === 21 && sampled.every(([, inList, rms, pk]) => inList && rms > 0.005 && pk < 1.2), JSON.stringify(sampled));
+  step('21 Surge instruments in the piano roll, audible from the lowest to the highest retuned note');
 
   // --- collapsible library ---
   await page.click('#lib-toggle');
@@ -214,16 +214,16 @@ fs.mkdirSync(OUT, { recursive: true });
   await drop(sample('voice'), 7, 0); // an import at 120 BPM: must go when switching tempo
   // --- settings: sample packs on/off ---
   await page.click('#settings-open');
-  assert.deepStrictEqual(await page.locator('.settings .pack b').allTextContents(), ['Surge Factory']);
+  assert.deepStrictEqual(await page.locator('.settings .pack b').allTextContents(), ['Surge Factory', 'Surge Studio']);
   const surgeOn = page.locator('.settings .pack', { hasText: 'Surge Factory' }).locator('input');
   await surgeOn.uncheck();
-  assert.strictEqual(await page.locator('.sample').count(), 108 - 11); step('settings: Surge Factory off → its 11 one-shots leave the library');
+  assert.strictEqual(await page.locator('.sample').count(), 128 - 11); step('settings: Surge Factory off → its 11 one-shots leave the library');
   await page.reload(); await page.waitForSelector('body:not(.loading)');
-  assert.strictEqual(await page.locator('.sample').count(), 108 - 11);
+  assert.strictEqual(await page.locator('.sample').count(), 128 - 11);
   assert(!(await page.evaluate(() => loadedPacks.has('surge-any')))); step('after reload it stays off and is not loaded');
   await page.click('#settings-open');
   await surgeOn.check();
-  await page.waitForFunction(() => document.querySelectorAll('.sample').length === 108 && !document.body.classList.contains('loading'));
+  await page.waitForFunction(() => document.querySelectorAll('.sample').length === 128 && !document.body.classList.contains('loading'));
   step('back on: loaded on the fly');
   await page.click('.settings >> text=Close');
   await page.evaluate(() => { for (let d = document.querySelector('[data-id="FX:Alarm@any"]').closest('details'); d; d = d.parentElement.closest('details')) d.open = true; });
@@ -264,7 +264,7 @@ fs.mkdirSync(OUT, { recursive: true });
   assert((await clips()).some(c => c[0] === 'Drum:Tech Beat')); step('tempo and blocks restored after reload');
   await page.selectOption('#bpm', '120');
   await page.waitForFunction(() => state.bpm === 120 && !document.body.classList.contains('loading'));
-  assert.strictEqual(await page.locator('.sample').count(), 108); step('back to 120 BPM: the import is back (107 + 1)');
+  assert.strictEqual(await page.locator('.sample').count(), 128); step('back to 120 BPM: the import is back (127 + 1)');
 
   // --- piano roll ---
   await page.click('#roll-open'); await page.mouse.click(5, 400);
@@ -317,7 +317,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await page.locator('[data-cat=Melodies].sample', { hasText: 'Test' }).dblclick();
   assert(await page.isVisible('.roll'));
   assert.strictEqual((await notes()).length, 3);
-  assert.strictEqual(await page.locator('#r-inst optgroup[label="Surge XT"] option').count(), 13);
+  assert.strictEqual(await page.locator('#r-inst optgroup[label="Surge XT"] option').count(), 21);
   await page.selectOption('#r-inst', 'Trancy'); await page.click('#r-save'); await page.waitForSelector('.roll', { state: 'hidden' });
   assert.strictEqual(await page.evaluate(() => state.melodies.at(-1).inst), 'Trancy'); step('double click: edit and save again, with a Surge instrument from its own group');
   await page.locator('[data-cat=Melodies].sample', { hasText: 'Test' }).click({ button: 'right' });
@@ -642,7 +642,7 @@ fs.mkdirSync(OUT, { recursive: true });
     return { bad: bad.slice(0, 3), parts: [...parts].sort(), ends: [...ends].sort(), fills };
   });
   assert(!written.bad.length && written.parts.join() === 'Arp,Bass,Chords,Hook,Theme' && written.ends.join() === '48,64' && written.fills > 60, JSON.stringify(written));
-  step(`over 120 songs: 48 and 64 bars, drum fills in ${written.fills}; written hook, bass, theme, chords and arp in the key, chord tones on the downbeats, all used`);
+  step(`over ${await page.evaluate(() => GENERATOR_STYLES.length) * 40} songs: 48 and 64 bars, drum fills in ${written.fills}; written hook, bass, theme, chords and arp in the key, chord tones on the downbeats, all used`);
   const withMel = await page.evaluate(async () => {
     let n = 1; while (generateSong(n, 'Trance', id => byId[id]?.bars).melodies.length < 4) n++;
     const before = state.melodies.length;

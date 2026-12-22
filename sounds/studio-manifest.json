@@ -1,0 +1,130 @@
+{
+  "sample_rate": 44100,
+  "credit": "Rendered from the factory patches of Surge XT (surge-synthesizer.github.io)",
+  "samples": [
+    {
+      "name": "Surge Soft EP",
+      "patch": "Keys/Soft Suitcase",
+      "roots": [
+        45,
+        57,
+        69,
+        81
+      ],
+      "peak": 0.25619378685951233
+    },
+    {
+      "name": "Surge Glass Bell",
+      "patch": "Plucks/Bell 2",
+      "roots": [
+        45,
+        57,
+        69,
+        81
+      ],
+      "peak": 0.8999999999999999
+    },
+    {
+      "name": "Surge Saw Pluck",
+      "patch": "Plucks/Saw Pluck",
+      "roots": [
+        45,
+        57,
+        69,
+        81
+      ],
+      "peak": 0.17910581827163696
+    },
+    {
+      "name": "Surge Warm Pad",
+      "patch": "Pads/MKS-70 Warm Pad",
+      "roots": [
+        45,
+        57,
+        69,
+        81
+      ],
+      "peak": 0.4273907542228699
+    },
+    {
+      "name": "Surge Air Lead",
+      "patch": "Leads/Classic Lead 2",
+      "roots": [
+        45,
+        57,
+        69,
+        81
+      ],
+      "peak": 0.34500643610954285
+    },
+    {
+      "name": "Surge Acid Voice",
+      "patch": "Leads/Squelch",
+      "roots": [
+        45,
+        57,
+        69,
+        81
+      ],
+      "peak": 0.4050538241863251
+    },
+    {
+      "name": "Surge Round Sub",
+      "patch": "Basses/Sub 2",
+      "roots": [
+        45,
+        57,
+        69,
+        81
+      ],
+      "peak": 0.13696815073490143
+    },
+    {
+      "name": "Surge FM Body",
+      "patch": "Basses/FM Bass 2",
+      "roots": [
+        45,
+        57,
+        69,
+        81
+      ],
+      "peak": 0.16329847276210785
+    },
+    {
+      "name": "Studio Deep Kick",
+      "patch": "Percussion/Kick 909ish",
+      "note": 36,
+      "peak": 0.5529570579528809
+    },
+    {
+      "name": "Studio Bright Snare",
+      "patch": "Percussion/Snare Tight",
+      "note": 67,
+      "peak": 0.6874714493751526
+    },
+    {
+      "name": "Studio Low Tom",
+      "patch": "Percussion/Synth Tom 1",
+      "note": 43,
+      "peak": 0.27642905712127686
+    },
+    {
+      "name": "Studio High Tom",
+      "patch": "Percussion/Synth Tom 3",
+      "note": 60,
+      "peak": 0.4572048783302307
+    },
+    {
+      "name": "Studio Metal Impact",
+      "patch": "FX/Metal Pluck",
+      "note": 48,
+      "peak": 0.6657145023345947
+    },
+    {
+      "name": "Studio Crackle",
+      "patch": "FX/Crackling",
+      "note": 60,
+      "peak": 0.8999999761581421
+    }
+  ]
+}

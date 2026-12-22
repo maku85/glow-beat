@@ -31,9 +31,9 @@ const SITE = `http://localhost:${/** @type {import('net').AddressInfo} */ (serve
 
   await page.goto(SITE);
   await page.waitForSelector('body:not(.loading)', { timeout: 10000 });
-  assert.strictEqual(await page.locator('.sample').count(), 107);
-  assert.strictEqual(await page.evaluate(() => INSTRUMENTS.filter(i => SAMPLED[i]).length), 13);
-  assert.strictEqual(await page.locator('.sample[data-cat=Vocal]').count(), 10); step('base version: 66 built-in sounds + 12 Surge loops + 10 vocals + 11 Surge one-shots + 8 melodies, 13 Surge instruments');
+  assert.strictEqual(await page.locator('.sample').count(), 127);
+  assert.strictEqual(await page.evaluate(() => INSTRUMENTS.filter(i => SAMPLED[i]).length), 21);
+  assert.strictEqual(await page.locator('.sample[data-cat=Vocal]').count(), 12); step('base version: 67 built-in sounds + 23 Surge loops + 12 vocals + 17 Surge one-shots + 8 melodies, 21 Surge instruments');
   await page.click('#settings-open');
   assert((await page.locator('.settings .pack', { hasText: 'Surge Factory' }).textContent()).includes('surge-synthesizer.github.io'));
   await page.click('.settings >> text=Close'); step('settings: the Surge pack shows its credit');
@@ -73,7 +73,7 @@ const SITE = `http://localhost:${/** @type {import('net').AddressInfo} */ (serve
   const online = await library();
   await context.setOffline(true);
   await page.reload(); await page.waitForSelector('body:not(.loading)', { timeout: 15000 });
-  assert(await library() === online && await page.evaluate(() => INSTRUMENTS.filter(i => SAMPLED[i]).length) === 13);
+  assert(await library() === online && await page.evaluate(() => INSTRUMENTS.filter(i => SAMPLED[i]).length) === 21);
   await context.setOffline(false);
   errors.splice(0, Infinity, ...errors.filter(e => !/ERR_INTERNET_DISCONNECTED|offline|network/i.test(e)));
   step('offline: the app loads from the cache, same library and instruments as online');

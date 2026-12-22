@@ -40,6 +40,7 @@ declare var SAMPLED: Record<string, Record<string, string>> | undefined;
 declare var SAMPLED_HITS: Record<string, string> | undefined;
 declare function addHit(name: string, buffer: AudioBuffer): void;
 declare function addSurgeLoops(): any[];
+declare function addStudioLoops(): any[];
 declare var RENAMED: Record<string, string>;
 declare var DEMOS: { title: string; bpm: number; song: any[]; tracks: { fx: any[]; names?: string[]; vol?: number[] } }[];
 declare var GENERATOR_STYLES: string[];

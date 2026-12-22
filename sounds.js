@@ -196,6 +196,7 @@
     S('Drum', 'Hat 8th', 1, hits('X.x.X.x.X.x.X.x.', hat)),
     S('Drum', 'Hat 16th', 1, hits('Xxx.XxxxXxx.Xxxx', hat)),
     S('Drum', 'Open Hat', 1, hits('..x...x...x...x.', openHat)),
+    S('Drum', 'Melodic Beat', 1, layer(hits('x.....x.x.......', kick), hits('....x.......x...', clap), hits('..x...x...x...x.', hat))),
     S('Drum', 'Beat House', 1, layer(hits('x...x...x...x...', kick), hits('....x.......x...', clap), hits('..x...x...x...x.', openHat))),
     S('Drum', 'Beat Trance', 1, layer(hits('x...x...x...x...', kick), hits('....x.......x...', clap), hits('..x...x...x...x.', openHat), hits('.x.x.x.x.x.x.x.x', hat))),
     S('Drum', 'Snare Roll', 4, (ctx, out) => [4, 2, 1, 0.5].forEach((div, b) => { // quarters -> 32nds, getting louder
@@ -289,6 +290,10 @@
     'Square Lead': (c, o, t, d, m) => tone(c, o, t, d, m, { type: 'square', vol: 0.15, cutoff: 3000, hold: true }),
     'Stab': (c, o, t, d, m) => saw5(c, o, t, 0.25, m, { vol: 0.2, cutoff: 2500 }),
     'Pad': (c, o, t, d, m) => [-8, 8].forEach(dt => tone(c, o, t, d, m, { vol: 0.06, cutoff: 1500, attack: 0.3, hold: true, detune: dt })),
+    'Stutter Keys': (c, o, t, d, m) => {
+      tone(c, o, t, d * 0.65, m, { type: 'triangle', vol: 0.16, cutoff: 2200, attack: 0.004, hold: true });
+      tone(c, o, t, d * 0.55, m + 12, { vol: 0.025, cutoff: 1600, attack: 0.004, hold: true });
+    },
     'Keys': (c, o, t, d, m) => tone(c, o, t, Math.max(d, 0.5), m, { type: 'triangle', vol: 0.2 }),
     'Bass Saw': (c, o, t, d, m) => tone(c, o, t, d, m, { vol: 0.3, cutoff: 700, hold: true }),
     'Sub Bass': (c, o, t, d, m) => tone(c, o, t, d, m, { type: 'sine', vol: 0.45, hold: true }),
@@ -346,6 +351,35 @@
   ];
   // Returns the loops added: none if an instrument or drum is missing.
   window.addSurgeLoops = () => [...needs].every(n => HITS[n] || INST[n]) && !SOUNDS.includes(SURGE[0]) ? (SOUNDS.push(...SURGE), SURGE) : [];
+  // Studio instruments are optional. Keep their dependencies separate from the original pack.
+  const studioNames = ['Surge Soft EP', 'Surge Glass Bell', 'Surge Saw Pluck', 'Surge Warm Pad', 'Surge Air Lead', 'Surge Acid Voice', 'Surge Round Sub', 'Surge FM Body'];
+  const studioHits = ['Studio Deep Kick', 'Studio Bright Snare', 'Studio Low Tom', 'Studio High Tom'];
+  const studio = (name, gain = 1, gated = false) => (c, o, t, d, m) => {
+    const g = c.createGain(); g.gain.value = gain; g.connect(o);
+    if (gated) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.003); g.gain.setValueAtTime(gain, t + d - 0.003); g.gain.linearRampToValueAtTime(0, t + d); }
+    INST[name](c, g, t, d, m);
+  };
+  const studioHit = (name, gain) => (c, o, t) => {
+    const src = c.createBufferSource(), g = c.createGain(); src.buffer = HITS[name]; g.gain.value = gain; src.connect(g).connect(o); src.start(t);
+  };
+  const studioKick = studioHit('Studio Deep Kick', 0.55), studioSnare = studioHit('Studio Bright Snare', 0.45);
+  const sub = studio('Surge Round Sub', 0.7), fmBody = studio('Surge FM Body', 0.65), acidVoice = studio('Surge Acid Voice', 0.35),
+    softEP = studio('Surge Soft EP', 0.6, true), warm = studio('Surge Warm Pad', 0.35), glass = studio('Surge Glass Bell', 0.55),
+    sawPluck = studio('Surge Saw Pluck', 0.7), airLead = studio('Surge Air Lead', 0.7);
+  const STUDIO = [
+    S('Drum', 'Studio House Beat', 1, layer(hits('x...x...x...x...', studioKick), hits('....x.......x...', studioSnare), hits('..x...x...x...x.', hat))),
+    S('Drum', 'Studio Melodic Beat', 1, layer(hits('x.....x.x.......', studioKick), hits('....x.......x...', studioSnare), hits('..x...x...x...x.', hat))),
+    S('Drum', 'Studio Tom Fill', 1, (c, o) => [0, 3, 6, 8, 10, 12, 14, 15].forEach((step, i) => studioHit(i < 4 ? 'Studio High Tom' : 'Studio Low Tom', 0.3)(c, o, step * STEP))),
+    S('Bass', 'Studio Sub Pulse', 4, perBar((c, o, t, ch, r) => [2, 6, 10, 14].forEach(i => sub(c, o, t + i * STEP, STEP * 1.7, r)))),
+    S('Bass', 'Studio FM Groove', 4, perBar((c, o, t, ch, r) => [0, 3, 6, 10, 14].forEach((i, k) => fmBody(c, o, t + i * STEP, STEP * 1.5, r + (k === 2 ? 12 : 0))))),
+    S('Bass', 'Studio Acid Pulse', 4, perBar((c, o, t, ch, r) => [0, 2, 3, 6, 8, 10, 11, 14].forEach((i, k) => acidVoice(c, o, t + i * STEP, STEP * 0.8, r + (k % 3 === 2 ? 12 : 0))))),
+    S('Synth', 'Studio Warm Chords', 4, perBar((c, o, t, ch) => ch.forEach(n => warm(c, o, t, BAR, n + 12)))),
+    S('Synth', 'Studio Stutter Keys', 4, perBar((c, o, t, ch) => [0, 1, 2, 4, 6, 8, 9, 10, 12, 14].forEach(i => ch.forEach(n => softEP(c, o, t + i * STEP, STEP * 0.65, n + 12))))),
+    S('Lead', 'Studio Glass Hook', 4, (c, o) => lead().forEach(([i, n, len]) => glass(c, o, i * STEP, len * STEP, n))),
+    S('Lead', 'Studio Air Hook', 4, (c, o) => lead().forEach(([i, n, len]) => airLead(c, o, i * STEP, len * STEP, n))),
+    S('Synth', 'Studio Trance Pluck', 4, perBar((c, o, t, ch) => [0, 2, 4, 6, 8, 10, 12, 14].forEach((i, k) => sawPluck(c, o, t + i * STEP, STEP * 1.2, ch[k % 3] + 12)))),
+  ];
+  window.addStudioLoops = () => studioNames.every(n => INST[n]) && studioHits.every(n => HITS[n]) && !SOUNDS.includes(STUDIO[0]) ? (SOUNDS.push(...STUDIO), STUDIO) : [];
   window.CHORDS = CHORDS;
   window.CHORD_NAMES = CHORD_NAMES;
   window.playNote = (ctx, out, inst, midi, dur) => (INST[inst] ?? INST.Supersaw)(ctx, out, ctx.currentTime, dur, midi);
